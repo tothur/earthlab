@@ -1,0 +1,502 @@
+import * as THREE from 'three';
+import { PLACES, STAGES, VIEWS, STORIES } from './story.js';
+
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const RAD = Math.PI / 180, RE = 6371.0;                              // km; the scene's unit is the Earth's radius
+const DEBUG = new URLSearchParams(location.search).has('debug');
+const capture = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch (_) { /* the pointer is already gone */ } };
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('earthlab.' + k); localStorage.setItem('earthlab.' + k, v); } catch (_) { return null; } };
+
+const META = await fetch('data/meta.json', { cache: 'no-store' }).then(r => r.json());
+const TC = META.coarse, TL = META.tiles, N = TL.n, TIMES = TC.times, KMAX = TIMES[0];
+const HAS = Object.fromEntries(['h', 'i', 'c'].map(k => [k, new Set(Object.entries(TL[k] || {}).flatMap(([z, l]) => l.map(t => `${z}/${t}`)))]));
+const urlOf = (kind, k) => `data/${kind}/${k}.webp?v=${TL.stamp || 0}`;                 // the build's time: no stale tiles after a rebuild
+const LEVELS = Float32Array.from(TL.levels);
+
+/* ---- decoding: images that carry numbers are unpacked off the main thread ---- */
+const HALF = Uint16Array.from(LEVELS, v => THREE.DataUtils.toHalfFloat(v));
+const WORKER_SRC = `
+let HALF;
+async function px(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const b = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0);
+  return g.getImageData(0, 0, b.width, b.height);
+}
+onmessage = async e => {
+  const { id, kind, url, half } = e.data; if (half) { HALF = half; return; }
+  try {
+    const im = await px(url), d = im.data, n = im.width * im.height;
+    if (kind === 'h') {
+      const h = new Uint16Array(n), s = new Uint8Array(n); let any = 0;
+      for (let i = 0, j = 0; i < n; i++, j += 4) { h[i] = HALF[d[j] << 8 | d[j + 1]]; any |= s[i] = d[j + 2]; }
+      postMessage({ id, w: im.width, h, s: any ? s : null }, any ? [h.buffer, s.buffer] : [h.buffer]);
+    } else postMessage({ id, w: im.width, ht: im.height, px: d }, [d.buffer]);
+  } catch (err) { postMessage({ id, error: String(err) }); }
+};`;
+const pool = (() => {
+  const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })), waiting = new Map(); let next = 0;
+  const ws = Array.from({ length: Math.min(6, Math.max(2, (navigator.hardwareConcurrency || 4) >> 1)) }, () => {
+    const w = new Worker(url); w.postMessage({ half: HALF });
+    w.onmessage = e => { const p = waiting.get(e.data.id); waiting.delete(e.data.id); e.data.error ? p[1](new Error(e.data.error)) : p[0](e.data); }; return w;
+  });
+  return (kind, u) => new Promise((ok, no) => { const id = next++; waiting.set(id, [ok, no]); ws[id % ws.length].postMessage({ id, kind, url: new URL(u, location.href).href }); });
+})();
+
+/* ---- the moving fields (ICE-7G): one array texture, a layer per 500 years: dB, H, M, and today's bare ground ---- */
+const coarse = await (async () => {
+  const im = await pool('raw', `data/${TC.file}?v=${TL.stamp || 0}`), { nx, ny, cols, fields, base } = TC, L = TIMES.length, W = im.w, D = im.px;
+  const F = new Float32Array(L * nx * ny * 4), B = new Float32Array(nx * ny);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const a = (y * W + x) * 4 + 2, b = (y * W + cols * nx + x) * 4 + 2; B[y * nx + x] = (D[a] << 8 | D[b]) * base.step + base.off;
+  }
+  for (let i = 0; i < L; i++) for (let k = 0; k < 3; k++) {
+    const y0 = Math.floor(i / cols) * ny, x0 = k * cols * nx + (i % cols) * nx, f = fields[k];
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      const p = ((y0 + y) * W + x0 + x) * 4; F[((i * ny + y) * nx + x) * 4 + k] = (D[p] << 8 | D[p + 1]) * f.step + f.off;
+    }
+  }
+  for (let i = 0; i < L; i++) for (let j = 0; j < nx * ny; j++) F[(i * nx * ny + j) * 4 + 3] = B[j];
+  const H = new Uint16Array(F.length); for (let i = 0; i < F.length; i++) H[i] = THREE.DataUtils.toHalfFloat(F[i]);
+  const t = new THREE.DataArrayTexture(H, nx, ny, L); t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.internalFormat = 'RGBA16F';
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+  return { tex: t, F, nx, ny };
+})();
+const bs = f => { const g = 1 - f; return [g * g * g / 6, (4 - 6 * f * f + 3 * f * f * f) / 6, (4 - 6 * g * g + 3 * g * g * g) / 6, f * f * f / 6]; };
+function coarseAt(lon, lat, ka) {                                     // the same smooth interpolation as in the shader: [dB, H, M, B0]
+  const { F, nx, ny } = coarse, x = lon + 180 - 0.5, y = 90 - lat - 0.5, ix = Math.floor(x), iy = Math.floor(y), wx = bs(x - ix), wy = bs(y - iy);
+  const t = (KMAX - ka) / (TIMES[0] - TIMES[1]), l0 = clamp(Math.floor(t), 0, TIMES.length - 1), l1 = Math.min(l0 + 1, TIMES.length - 1), ft = t - l0, o = [0, 0, 0, 0];
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+    const p = (clamp(iy - 1 + j, 0, ny - 1) * nx + ((ix - 1 + i) % nx + nx) % nx) * 4, w = wx[i] * wy[j];
+    for (let k = 0; k < 4; k++) o[k] += w * mix(F[l0 * nx * ny * 4 + p + k], F[l1 * nx * ny * 4 + p + k], ft);
+  }
+  return o;
+}
+
+/* ---- scene ---- */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: DEBUG });
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor(0x020306);
+$('stage').appendChild(renderer.domElement);
+const canvas = renderer.domElement, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 1, 0.001, 60);
+const dirOf = (lon, lat, out = new THREE.Vector3()) => { const a = lon * RAD, b = lat * RAD, c = Math.cos(b); return out.set(c * Math.cos(a), Math.sin(b), -c * Math.sin(a)); };
+const llOf = v => [Math.atan2(-v.z, v.x) / RAD, Math.asin(clamp(v.y / v.length(), -1, 1)) / RAD];
+
+const one = (data, format, type, internal) => { const t = new THREE.DataTexture(data, 1, 1, format, type); if (internal) t.internalFormat = internal; t.needsUpdate = true; return t; };
+const ZERO_S = one(new Uint8Array([0]), THREE.RedFormat, THREE.UnsignedByteType), NO_ICE = one(new Uint8Array([0, 0, 0, 255]), THREE.RGBAFormat, THREE.UnsignedByteType);
+const GREY = one(new Uint8Array([70, 72, 60, 255]), THREE.RGBAFormat, THREE.UnsignedByteType); GREY.colorSpace = THREE.SRGBColorSpace;
+
+const U = { tT: { value: coarse.tex }, uL: { value: 0 }, uKa: { value: 0 }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uCam: { value: new THREE.Vector3() }, uKmPx: { value: 10 }, uRelief: { value: 1 }, uCoast: { value: 1 }, uEdge: { value: 1 } };
+const COARSE_GLSL = `
+precision highp sampler2DArray;
+uniform sampler2DArray tT; uniform float uL;
+// cubic B-spline of ICE-7G's 1 degree cells in four linear reads, for the two steps around this moment
+vec4 fieldsAt(vec2 ll) {
+  vec2 p = vec2(ll.x + 180.0, 90.0 - ll.y) - 0.5, i = floor(p), f = p - i, g = 1.0 - f;
+  vec2 w0 = g * g * g / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec2 s0 = w0 + w1, s1 = w2 + w3, n = vec2(${coarse.nx}.0, ${coarse.ny}.0);
+  vec2 a = (i - 0.5 + w1 / s0) / n, b = (i + 1.5 + w3 / s1) / n;
+  float l0 = floor(uL), l1 = min(l0 + 1.0, ${TIMES.length - 1}.0), t = uL - l0;
+  #define AT(l) (s0.y * (s0.x * textureLod(tT, vec3(a, l), 0.0) + s1.x * textureLod(tT, vec3(b.x, a.y, l), 0.0)) + s1.y * (s0.x * textureLod(tT, vec3(a.x, b.y, l), 0.0) + s1.x * textureLod(tT, vec3(b, l), 0.0)))
+  vec4 r = AT(l0); return t > 0.0 ? mix(r, AT(l1), t) : r;
+}
+vec4 fieldsToday(vec2 ll) {
+  vec2 p = vec2(ll.x + 180.0, 90.0 - ll.y) - 0.5, i = floor(p), f = p - i, g = 1.0 - f;
+  vec2 w0 = g * g * g / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec2 s0 = w0 + w1, s1 = w2 + w3, n = vec2(${coarse.nx}.0, ${coarse.ny}.0), a = (i - 0.5 + w1 / s0) / n, b = (i + 1.5 + w3 / s1) / n;
+  return AT(${TIMES.length - 1}.0);
+}
+`;
+const GROUND_GLSL = `
+uniform float uKa; uniform sampler2D tH, tI; uniform vec4 uTile; uniform vec3 uH, uI;      // tile: west, north, size (deg); texture windows: offset, scale
+vec2 win(vec3 w, vec2 uv) { return (1.0 + (w.xy + uv * w.z) * ${N}.0) / ${N + 2}.0; }
+// ice here and now: x signed distance to its edge (km), y thickness (m), z surface (m over that time's sea)
+vec3 iceAt(vec2 ll, vec2 uv, vec4 c, vec4 c0, float h) {
+  vec4 q = textureLod(tI, win(uI, uv), 0.0) * 255.0;
+  float d0 = (q.b - 128.0) * 0.5, t0 = q.r * 256.0 + q.g;                // today's ice at 2 km
+  float w = (1.0 - smoothstep(15.0, 70.0, abs(c.z - c0.z))) * (1.0 - smoothstep(3.0, 7.0, uKa));   // today's detail, where and while the margin has not moved
+  float s = mix(c.z, d0, w), Hc = max(c.y, 0.0) * smoothstep(-20.0, 60.0, c.z);
+  float H = mix(Hc, max(t0 + c.y - c0.y, 0.0), w);
+  return vec3(s, H, mix(c.w + c.x + Hc, h + c.x + H, w));
+}
+`;
+const VS = COARSE_GLSL + GROUND_GLSL + `
+uniform float uRelief; attribute float skirt; varying vec2 vUv, vLL; varying vec3 vP;
+void main() {
+  vUv = uv; vLL = vec2(uTile.x + uv.x * uTile.z, uTile.y - uv.y * uTile.z);
+  float a = radians(vLL.x), b = radians(vLL.y), c = cos(b); vec3 n = vec3(c * cos(a), sin(b), -c * sin(a));
+  float z = 0.0;
+  if (uRelief > 0.0) {
+    vec4 f = fieldsAt(vLL); float h = textureLod(tH, win(uH, uv), 0.0).r; vec3 ic = iceAt(vLL, uv, f, fieldsToday(vLL), h);
+    z = max(ic.x > 0.0 ? ic.z : h + f.x, 0.0) * uRelief;
+  }
+  vP = n; gl_Position = projectionMatrix * viewMatrix * vec4(n * (1.0 + (z / 1000.0) / ${RE.toFixed(1)} - skirt * uTile.z * 0.0006), 1.0);
+}`;
+const FS = COARSE_GLSL + GROUND_GLSL + `
+uniform sampler2D tS, tC; uniform vec3 uC; uniform vec3 uSun, uCam; uniform float uKmPx, uCoast, uEdge, uTexKm;
+varying vec2 vUv, vLL; varying vec3 vP;
+vec3 water(float d) {                                                    // clear water over a pale bed, by depth
+  vec3 deep = vec3(0.0065, 0.026, 0.075), shelf = vec3(0.020, 0.085, 0.135), shore = vec3(0.060, 0.170, 0.190);
+  return mix(mix(shore, shelf, 1.0 - exp(-d / 18.0)), deep, 1.0 - exp(-max(d - 10.0, 0.0) / 260.0));
+}
+float relief(vec2 g, float k) {                                          // light from the north-west, 45 degrees high; g: slope east, north
+  vec3 n = normalize(vec3(-g * k, 1.0)); return clamp(dot(n, normalize(vec3(-0.5, 0.5, 0.7071))) / 0.7071, 0.0, 1.8);
+}
+float seaToday(vec2 p) {
+  float c = floor(texture2D(tS, p).r * 255.0 + 0.5); return step(max(texture2D(tH, p).r, c < 0.5 ? -1e5 : c > 254.5 ? 1e4 : -150.0 + 2.0 * (c - (c > 100.5 ? 101.0 : 1.0))), 0.0);
+}
+void main() {
+  vec3 n = normalize(vP), v = normalize(uCam - n); float mu = max(dot(n, v), 0.0);
+  vec4 c = fieldsAt(vLL), c0 = fieldsToday(vLL); float dB = c.x;
+  vec2 uvh = win(uH, vUv); float h = texture2D(tH, uvh).r, code = floor(texture2D(tS, uvh).r * 255.0 + 0.5);
+  bool lakes = code > 100.5 && code < 254.5; float lev = code < 0.5 ? -1e5 : code > 254.5 ? 1e4 : -150.0 + 2.0 * (code - (lakes ? 101.0 : 1.0));
+  float rel = max(h, lev) + dB, today = max(h, lev);                      // height over the sea where the sea can come in
+  // slopes from the elevation tile, over a pixel or a cell, whichever is larger
+  float coslat = max(cos(radians(vLL.y)), 0.02), stepKm = max(uTexKm, uKmPx * 0.8), px = stepKm / uTexKm / ${N + 2}.0;
+  vec2 g = vec2(texture2D(tH, uvh + vec2(px, 0.0)).r - texture2D(tH, uvh - vec2(px, 0.0)).r, texture2D(tH, uvh - vec2(0.0, px)).r - texture2D(tH, uvh + vec2(0.0, px)).r) / (2000.0 * stepKm);
+  g.x /= coslat; float lift = mix(1.6, 5.0, smoothstep(0.6, 12.0, uKmPx));
+  // land
+  vec3 col = texture2D(tC, win(uC, vUv)).rgb * relief(g, lift) * 1.42;
+  // sea, and basins cut off from it
+  float aa = clamp(fwidth(rel), 0.02, 5.0),                               // capped: a steep hillside is not a shore
+     sea = 1.0 - smoothstep(-aa * 0.6, aa * 0.6, min(rel, 60.0));
+  float depth = max(-(h + dB), 0.0), bay = lakes && sea < 0.5 ? smoothstep(3.0, 7.0, lev - h) : 0.0;
+  vec3 wat = water(mix(max(lev - h, 0.0) + 25.0, depth, sea)) * mix(1.0, relief(g, 2.0), 0.35 * exp(-depth / 2500.0));
+  vec3 hv = normalize(uSun + v); wat += vec3(0.9, 0.95, 1.0) * (0.012 * pow(max(dot(n, hv), 0.0), 60.0) + 0.05 * pow(max(dot(n, hv), 0.0), 600.0)) * step(0.3, uKmPx);
+  col = mix(col, wat, max(sea, bay));
+  // ice
+  vec3 ic = iceAt(vLL, vUv, c, c0, h); float ia = max(fwidth(ic.x), 0.01), ice = smoothstep(-ia * 0.6, ia * 0.6, ic.x);
+  if (ice > 0.0) {
+    vec2 dx = dFdx(vLL) * vec2(coslat, 1.0) * 111195.0, dy = dFdy(vLL) * vec2(coslat, 1.0) * 111195.0; float zs = c.w + c.x + max(c.y, 0.0), zx = dFdx(zs), zy = dFdy(zs), det = dx.x * dy.y - dx.y * dy.x;
+    vec2 gi = abs(det) > 1e-6 ? vec2(zx * dy.y - zy * dx.y, zy * dx.x - zx * dy.x) / det : vec2(0.0); gi *= min(1.0, 0.05 / max(length(gi), 1e-5));
+    float bare = exp(-max(ic.x, 0.0) / 28.0) * smoothstep(1600.0, 200.0, ic.y);   // darker, bluer ice toward the margin, where summer strips the snow
+    vec3 snow = mix(vec3(0.80, 0.85, 0.90), vec3(0.44, 0.55, 0.64), 0.75 * bare) * mix(0.62, 1.0, relief(gi, 17.0) / 1.2);
+    col = mix(col, min(snow, vec3(0.93)), ice);
+    float e = 1.0 - smoothstep(0.0, 1.4, abs(ic.x) / ia); col = mix(col, vec3(0.30, 0.42, 0.52), 0.35 * e * uEdge);
+  }
+  // today's coastline, for orientation, wherever the sea has been elsewhere
+  if (uCoast > 0.0) {
+    vec2 q = vec2(max(uKmPx * 0.75, uTexKm * 0.5) / uTexKm / ${N + 2}.0, 0.0); float here = step(today, 0.0);      // a line where the neighbours differ, not wherever the ground is near zero
+    float l = min(abs(seaToday(uvh + q.xy) - here) + abs(seaToday(uvh - q.xy) - here) + abs(seaToday(uvh + q.yx) - here) + abs(seaToday(uvh - q.yx) - here), 1.0) * smoothstep(1.0, 8.0, abs(dB));
+    col = mix(col, vec3(1.0, 0.74, 0.42), 0.5 * l * uCoast * (1.0 - smoothstep(5.0, 25.0, uKmPx) * 0.5));
+  }
+  // light: a soft sun over the viewer's shoulder, so no part of the Earth in view is in darkness; air thickens toward the edge
+  float day = 0.42 + 0.66 * max(dot(n, uSun), 0.0), far = smoothstep(0.02, 0.6, length(uCam) - 1.0), edge = pow(1.0 - mu, 3.0);
+  col *= mix(1.0, day, far); col = mix(col, vec3(0.20, 0.42, 0.78) * (0.55 + 0.45 * day), (0.05 + 0.62 * edge) * mix(0.35, 1.0, far));
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`;
+const patch = (() => {                                                // a 48 x 48 grid with a skirt that hides steps between levels
+  const n = 48, uv = [], sk = [], idx = [], at = (i, j) => j * (n + 1) + i;
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { uv.push(i / n, j / n); sk.push(0); }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) idx.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+  const rim = []; for (let i = 0; i < n; i++) rim.push(at(i, 0)); for (let j = 0; j < n; j++) rim.push(at(n, j)); for (let i = n; i > 0; i--) rim.push(at(i, n)); for (let j = n; j > 0; j--) rim.push(at(0, j));
+  const b = sk.length; rim.forEach(k => { uv.push(uv[2 * k], uv[2 * k + 1]); sk.push(1); });
+  rim.forEach((k, i) => { const j = (i + 1) % rim.length; idx.push(k, rim[j], b + i, b + i, rim[j], b + j); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sk.length * 3), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('skirt', new THREE.Float32BufferAttribute(sk, 1)); g.setIndex(idx); return g;
+})();
+
+/* ---- the tile tree ---- */
+const nodes = new Map(); let inFlight = 0, queue = [], frameNo = 0, failed = 0;
+function node(z, x, y) {
+  const k = `${z}/${x}_${y}`; let n = nodes.get(k); if (n) return n;
+  const s = 180 / 2 ** z; n = { k, z, x, y, s, west: -180 + x * s, north: 90 - y * s, tex: {}, state: {}, used: 0, mesh: null };
+  const pts = []; for (const a of [0, .5, 1]) for (const b of [0, .5, 1]) pts.push(dirOf(n.west + a * s, n.north - b * s));
+  n.c = pts.reduce((p, q) => p.add(q), new THREE.Vector3()).multiplyScalar(1 / 9); n.r = Math.max(...pts.map(p => p.distanceTo(n.c))) + 0.003; if (z === 0) { n.c.set(0, 0, 0); n.r = 1.01; }
+  nodes.set(k, n); return n;
+}
+const parent = n => n.z ? node(n.z - 1, n.x >> 1, n.y >> 1) : null;
+const TEXTURE = {
+  h: async u => {
+    const d = await pool('h', u), t = new THREE.DataTexture(d.h, d.w, d.w, THREE.RedFormat, THREE.HalfFloatType); t.internalFormat = 'R16F'; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+    let s = ZERO_S; if (d.s) { s = new THREE.DataTexture(d.s, d.w, d.w, THREE.RedFormat, THREE.UnsignedByteType); s.unpackAlignment = 1; s.needsUpdate = true; } t.unpackAlignment = 1;
+    return { t, s, cpu: d };
+  },
+  i: async u => { const d = await pool('raw', u), t = new THREE.DataTexture(new Uint8Array(d.px.buffer), d.w, d.ht, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; return { t, cpu: d }; },
+  c: async u => {
+    const r = await fetch(u); if (!r.ok) throw new Error(u); const b = await createImageBitmap(await r.blob()), t = new THREE.Texture(b);
+    t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true; return { t };
+  },
+};
+function want(n, kind, pri) { if (!n.state[kind] && HAS[kind].has(n.k)) { n.state[kind] = 'queued'; queue.push({ n, kind, pri }); } }
+function pump() {
+  if (!queue.length) return; queue.sort((a, b) => b.pri - a.pri);
+  while (inFlight < 12 && queue.length) {
+    const { n, kind } = queue.pop(); inFlight++; n.state[kind] = 'loading';
+    TEXTURE[kind](urlOf(kind, n.k)).then(r => { n.tex[kind] = r; n.state[kind] = 'ready'; }, e => { n.state[kind] = 'failed'; failed++; console.warn('tile', n.k, kind, e.message); }).finally(() => { inFlight--; dirty = true; });
+  }
+}
+function best(n, kind) {                                              // this tile's texture or its nearest loaded ancestor's, and the window on it
+  let ox = 0, oy = 0, sc = 1;
+  for (let m = n; m; m = parent(m)) { if (m.tex[kind]) return [m.tex[kind], ox, oy, sc, m.z, m]; ox = (ox + (m.x & 1)) / 2; oy = (oy + (m.y & 1)) / 2; sc /= 2; }
+  return null;
+}
+const tiles = new THREE.Group(); scene.add(tiles);
+function dress(n) {
+  if (!n.mesh) {
+    n.mesh = new THREE.Mesh(patch, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: { ...U, tH: { value: null }, tS: { value: ZERO_S }, tI: { value: NO_ICE }, tC: { value: GREY }, uH: { value: new THREE.Vector3(0, 0, 1) }, uI: { value: new THREE.Vector3(0, 0, 1) }, uC: { value: new THREE.Vector3(0, 0, 1) }, uTile: { value: new THREE.Vector4(n.west, n.north, n.s, n.z) }, uTexKm: { value: 1 } } }));
+    n.mesh.frustumCulled = false; tiles.add(n.mesh);
+  }
+  const u = n.mesh.material.uniforms, h = best(n, 'h'), c = best(n, 'c'); if (!h) { n.mesh.visible = false; return; }
+  u.tH.value = h[0].t; u.tS.value = h[0].s; u.uH.value.set(h[1], h[2], h[3]); u.uTexKm.value = 180 / 2 ** h[4] / N * 111.195;
+  if (c) { u.tC.value = c[0].t; u.uC.value.set(c[1], c[2], c[3]); }
+  // no ice tile at a level where one was looked for means no ice there today; while it loads, the ancestor stands in
+  const i = best(n, 'i'), here = n.z > 4 ? parent(n) : n; if (i && HAS.i.has(here.k)) { u.tI.value = i[0].t; u.uI.value.set(i[1], i[2], i[3]); } else u.tI.value = NO_ICE;
+  n.mesh.visible = true;
+}
+const frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _sph = new THREE.Sphere(), _q = new THREE.Vector3(); let shown = [];
+function selectTiles() {
+  frameNo++; for (const n of shown) n.mesh && (n.mesh.visible = false); shown = []; queue = queue.filter(q => { q.n.state[q.kind] = undefined; return false; });
+  frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const cam = camera.position, R = cam.length(), [clon, clat] = llOf(cam), pxAng = 2 * Math.tan(camera.fov * RAD / 2) / (canvas.clientHeight * pr), hor = 1 / R;
+  const walk = n => {
+    const dl = ((clon - (n.west + n.s / 2) + 540) % 360) - 180, lon = n.west + n.s / 2 + clamp(dl, -n.s / 2, n.s / 2), lat = clamp(clat, n.north - n.s, n.north), near = dirOf(lon, lat, _q);
+    if (n.z > 1 && near.dot(cam) / R < hor - 0.02 && n.c.dot(cam) / R + n.r < hor) return;        // behind the horizon
+    _sph.set(n.c, n.r); if (!frustum.intersectsSphere(_sph)) return;
+    n.used = frameNo; const dist = Math.max(near.distanceTo(cam), R - 1), texel = n.s / N * RAD, coarseEnough = texel < 1.4 * dist * pxAng;
+    want(n, 'h', n.z * 10 + dist); want(n, 'c', n.z * 10 + dist + 1); want(n, 'i', n.z * 10 + dist);
+    if (!coarseEnough && n.z < 5 && n.tex.h) { for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) walk(node(n.z + 1, n.x * 2 + i, n.y * 2 + j)); return; }
+    dress(n); shown.push(n);
+  };
+  walk(node(0, 0, 0)); walk(node(0, 1, 0)); pump();
+  if (nodes.size > 420) for (const [k, n] of [...nodes].sort((a, b) => a[1].used - b[1].used).slice(0, nodes.size - 340)) {
+    if (n.z < 2 || n.used === frameNo || Object.values(n.state).includes('loading')) continue;
+    for (const t of Object.values(n.tex)) { t.t.image?.close?.(); t.t.dispose(); if (t.s && t.s !== ZERO_S) t.s.dispose(); }
+    if (n.mesh) { tiles.remove(n.mesh); n.mesh.material.dispose(); } nodes.delete(k);
+  }
+}
+
+/* ---- air and stars ---- */
+const air = new THREE.Mesh(new THREE.SphereGeometry(1.028, 128, 64), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: U,
+  vertexShader: 'varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 uCam, uSun; varying vec3 vW;
+  void main() { vec3 d = normalize(vW - uCam); float t = -dot(uCam, d); vec3 p = uCam + d * t; float h = (length(p) - 1.0) * ${RE.toFixed(1)};
+    float a = exp(-max(h, 0.0) / 26.0) * 0.75 * (0.45 + 0.55 * max(dot(normalize(p), uSun) + 0.35, 0.0)); gl_FragColor = vec4(mix(vec3(0.20, 0.45, 0.95), vec3(0.45, 0.66, 1.0), exp(-max(h, 0.0) / 9.0)) * a, 1.0);
+    #include <colorspace_fragment>
+  }` })); scene.add(air);
+const sky = new THREE.Group(); scene.add(sky);
+(async () => {
+  const st = await fetch('data/sky_stars.json').then(r => r.json()), n = st.stars.length, p = new Float32Array(n * 3), c = new Float32Array(n * 4), v = new THREE.Vector3();
+  st.stars.forEach(([ra, de, m, bv], i) => { dirOf(ra, de, v).multiplyScalar(40); p.set([v.x, v.y, v.z], i * 3); const w = clamp((bv + 0.3) / 1.9, 0, 1); c.set([mix(.72, 1, Math.min(1, w * 2)), mix(.82, .72, w), mix(1, .45, w), m], i * 4); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aS', new THREE.BufferAttribute(c, 4));
+  const pts = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uPr: { value: 1 } },
+    vertexShader: 'attribute vec4 aS; uniform float uPr; varying vec3 vC; void main(){ float f = pow(10.0, -0.4 * (aS.w - 2.0)); vC = aS.rgb * clamp(sqrt(f), 0.10, 1.0); gl_PointSize = uPr * clamp(1.1 + 1.3 * sqrt(f), 1.2, 4.0); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec3 vC; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC * smoothstep(1.0, 0.2, r), 1.0); }' }));
+  pts.frustumCulled = false; pts.onBeforeRender = () => { pts.material.uniforms.uPr.value = pr; }; sky.add(pts);
+  const mw = await new THREE.TextureLoader().loadAsync('data/sky_mw.webp'); mw.colorSpace = THREE.SRGBColorSpace; mw.wrapS = THREE.RepeatWrapping;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(45, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: mw } }, vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D t; varying vec3 vD; void main(){ vec3 d = normalize(vD); float ra = atan(-d.z, d.x), de = asin(d.y); gl_FragColor = vec4(textureLod(t, vec2(fract(0.5 - ra / 6.2831853), 0.5 + de / 3.1415927), 0.0).rgb * 0.11 + vec3(0.0012, 0.0016, 0.003), 1.0);
+    #include <colorspace_fragment>
+    }` })); m.renderOrder = -2; m.frustumCulled = false; sky.add(m); dirty = true;
+})().catch(e => console.warn('sky', e));
+
+/* ---- the camera: a place on the ground looked at from a distance, with a heading and a tilt; north stays up unless turned ---- */
+const cam = { lon: 5, lat: 42, dist: 3.4, head: 0, tilt: 0 }; let fly = null, dirty = true, spin = true, pr = 1;
+const MIN_D = 45 / RE, MAX_D = 7;
+const wrap = l => ((l + 540) % 360 + 360) % 360 - 180;
+const tiltMax = () => mix(68, 0, smooth(0.12, 1.4, cam.dist));
+const _n = new THREE.Vector3(), _e = new THREE.Vector3(), _no = new THREE.Vector3(), _up = new THREE.Vector3(), _bk = new THREE.Vector3();
+function placeCamera() {
+  cam.lat = clamp(cam.lat, -89, 89); cam.lon = wrap(cam.lon); cam.dist = clamp(cam.dist, MIN_D, MAX_D); cam.tilt = clamp(cam.tilt, 0, tiltMax());
+  dirOf(cam.lon, cam.lat, _n); _e.set(-Math.sin(cam.lon * RAD), 0, -Math.cos(cam.lon * RAD)); _no.crossVectors(_n, _e);
+  const a = cam.head * RAD, t = cam.tilt * RAD; _up.copy(_no).multiplyScalar(Math.cos(a)).addScaledVector(_e, Math.sin(a));       // the direction at the top of the view
+  _bk.copy(_n).multiplyScalar(Math.cos(t)).addScaledVector(_up, -Math.sin(t));
+  camera.position.copy(_n).addScaledVector(_bk, cam.dist); camera.up.copy(_up).multiplyScalar(Math.cos(t)).addScaledVector(_n, Math.sin(t)); camera.lookAt(_n);
+  const alt = camera.position.length() - 1; camera.near = Math.max(alt * 0.2, 0.0004); camera.far = 60; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  U.uCam.value.copy(camera.position); U.uKmPx.value = 2 * Math.tan(camera.fov * RAD / 2) * Math.max(alt, cam.dist * 0.6) * RE / (canvas.clientHeight * pr || 1);
+  U.uSun.value.copy(camera.position).normalize().addScaledVector(_up, 0.42).addScaledVector(_q.crossVectors(_up, _n), -0.5).normalize();
+}
+const _ray = new THREE.Raycaster(), _nd = new THREE.Vector2(), _globe = new THREE.Sphere(new THREE.Vector3(), 1);
+function groundUnder(x, y) {                                          // lon/lat of the ground at a point of the screen, or null beyond the edge
+  const r = canvas.getBoundingClientRect(); _nd.set((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2); _ray.setFromCamera(_nd, camera);
+  const p = _ray.ray.intersectSphere(_globe, _q); return p ? llOf(p) : null;
+}
+function hold(ll, x, y) {                                             // turn the Earth so that this place is under this point of the screen
+  for (let k = 0; k < 6; k++) { const g = groundUnder(x, y); if (!g) return; const a = wrap(ll[0] - g[0]), b = ll[1] - g[1]; if (Math.abs(a) + Math.abs(b) < 1e-5) return; cam.lon += a; cam.lat += b; placeCamera(); }
+}
+function flyTo(v, dur = 2.4) {
+  const d1 = v.km ? v.km / RE : cam.dist; fly = { t: 0, dur, a: { ...cam }, b: { lon: v.lon, lat: v.lat, dist: d1, head: v.head || 0, tilt: v.tilt || 0 }, sep: dirOf(cam.lon, cam.lat).angleTo(dirOf(v.lon, v.lat)) }; stopSpin();
+}
+function stepFly(dt) {
+  if (!fly) return; fly.t += dt / fly.dur; const s = smooth(0, 1, fly.t), { a, b } = fly;
+  cam.lon = a.lon + wrap(b.lon - a.lon) * s; cam.lat = mix(a.lat, b.lat, s); cam.head = wrap(a.head + wrap(b.head - a.head) * s); cam.tilt = mix(a.tilt, b.tilt, s);
+  cam.dist = Math.exp(mix(Math.log(a.dist), Math.log(b.dist), s)) + Math.sin(Math.PI * s) * Math.min(fly.sep * 0.7, 1.2) * smooth(3, 0.6, Math.max(a.dist, b.dist)); dirty = true;
+  if (fly.t >= 1) { Object.assign(cam, b); fly = null; }
+}
+const stopSpin = () => { spin = false; $('tSpin').setAttribute('aria-pressed', 'false'); };
+const pts = new Map(); let grab = null, moved = 0, pinch = null;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  capture(canvas, e); pts.set(e.pointerId, [e.clientX, e.clientY]); fly = null; stopSpin(); moved = 0;
+  if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]) }; grab = null; return; }
+  grab = e.button === 2 || e.shiftKey || e.ctrlKey ? { turn: true } : { ll: groundUnder(e.clientX, e.clientY) };
+});
+canvas.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return; const p = pts.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy); pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch && pts.size === 2) {
+    const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), an = Math.atan2(b[1] - a[1], b[0] - a[0]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, ll = groundUnder(mx, my);
+    cam.dist *= pinch.d / Math.max(d, 1); cam.head -= wrap((an - pinch.a) / RAD); pinch = { d, a: an }; placeCamera(); if (ll) hold(ll, mx, my);
+  } else if (grab?.turn) { cam.head = wrap(cam.head + dx * 0.3); cam.tilt = clamp(cam.tilt - dy * 0.25, 0, tiltMax()); }
+  else if (grab) {
+    if (grab.ll && groundUnder(e.clientX, e.clientY)) hold(grab.ll, e.clientX, e.clientY);
+    else { cam.lon -= dx * 0.2; cam.lat += dy * 0.2; placeCamera(); grab.ll = groundUnder(e.clientX, e.clientY); }
+  }
+  placeCamera(); dirty = true;
+});
+const drop = e => { if (!pts.delete(e.pointerId)) return; if (e.type === 'pointerup' && moved < 5 && !pinch && grab && !grab.turn) { const g = groundUnder(e.clientX, e.clientY); g ? setProbe(g) : setProbe(null); } if (!pts.size) { grab = null; pinch = null; } };
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+canvas.addEventListener('wheel', e => { e.preventDefault(); fly = null; stopSpin(); const ll = groundUnder(e.clientX, e.clientY); cam.dist = clamp(cam.dist * Math.exp(clamp(e.deltaY * (e.deltaMode ? 20 : 1), -160, 160) * (e.ctrlKey ? 0.008 : 0.0022)), MIN_D, MAX_D); placeCamera(); if (ll) hold(ll, e.clientX, e.clientY); placeCamera(); dirty = true; }, { passive: false });
+canvas.addEventListener('dblclick', e => { const g = groundUnder(e.clientX, e.clientY); if (g) flyTo({ lon: g[0], lat: g[1], km: Math.max(cam.dist * RE * 0.45, 200) }, 1.2); });
+
+/* ---- time ---- */
+let ka = KMAX, playing = false, until = 0, glide = null;
+const seriesAt = (k, key) => { const S = META.series, t = clamp((KMAX - k) / 0.5, 0, S.length - 1), i = Math.min(Math.floor(t), S.length - 2); return mix(S[i][key], S[i + 1][key], t - i); };
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const dateText = k => { const y = Math.round(k * 1000 / 10) * 10; return y < 5 ? 'Today' : `${fmt(y)} years ago`; };
+const calendar = k => { const y = 1950 - k * 1000; return k < 0.005 ? '' : y > 0 ? `about ${Math.round(y / 10) * 10} CE` : `about ${fmt(Math.round(-y / 50) * 50)} BCE`; };
+const stageAt = k => STAGES.find(s => k > s.to || s.to === 0) || STAGES[STAGES.length - 1];
+let stageNow = null;
+function setTime(k) {
+  ka = clamp(k, 0, KMAX); U.uL.value = (KMAX - ka) / 0.5; U.uKa.value = ka; dirty = true;
+  $('time').textContent = dateText(ka); $('clock').textContent = calendar(ka);
+  const st = stageAt(ka); if (st !== stageNow) { stageNow = st; $('stageName').textContent = st.name; $('stageText').textContent = st.text; document.querySelectorAll('.name').forEach(b => b.classList.toggle('on', b.dataset.k === st.name)); syncTitle(); }
+  const p = (1 - ka / KMAX) * 100; $('cursor').style.bottom = p + '%'; const c = $('col'); c.setAttribute('aria-valuenow', Math.round(p * 10)); c.setAttribute('aria-valuetext', dateText(ka));
+  const sea = seriesAt(ka, 'sea'), ice = seriesAt(ka, 'ice'), a = Math.ceil(ka * 2 - 1e-6) / 2, b = Math.floor(ka * 2 + 1e-6) / 2;
+  $('nSea').textContent = sea > -0.5 ? 'as today' : `−${fmt(-sea)} m`; $('nIce').textContent = `${ice.toFixed(1)} M km³`;
+  $('stepNote').textContent = a === b ? (a ? `This is one of the model's own time steps.` : 'Today: observed elevation and coastline.') : `In between the model's steps at ${fmt(a * 1000)} and ${b ? fmt(b * 1000) + ' years ago' : 'today'}: interpolated.`;
+  if (probe) drawProbe();
+}
+function setPlaying(v, stop = 0) { playing = v; until = stop; glide = null; $('playIcon').innerHTML = v ? '<path d="M5 3h4v14H5zM11 3h4v14h-4z"/>' : '<path d="M5 3l12 7-12 7z"/>'; $('play').setAttribute('aria-label', v ? 'Pause' : 'Play'); }
+const togglePlay = () => { if (!playing && ka < 0.01) setTime(KMAX); setPlaying(!playing); };
+const goTime = k => { setPlaying(false); glide = { a: ka, b: k, t: 0, dur: 0.5 + Math.abs(k - ka) * 0.12 }; };
+let speed = 0.5;                                                      // thousand years per second
+function stepTime(dt) {
+  if (glide) { glide.t += dt / glide.dur; setTime(mix(glide.a, glide.b, smooth(0, 1, glide.t))); if (glide?.t >= 1) { const f = glide.then; glide = null; f?.(); } }
+  else if (playing) { setTime(ka - dt * speed); if (ka <= until + 1e-6) { setTime(until); setPlaying(false); speed = 0.5; } }
+}
+{ // the time column
+  const col = $('col'), fill = $('fill'), names = $('names'), marks = $('mticks');
+  STAGES.forEach(s => {
+    const lo = (1 - s.from / KMAX) * 100, hi = (1 - s.to / KMAX) * 100, b = document.createElement('div'); b.className = 'band'; b.style.cssText = `bottom:${lo}%;height:${hi - lo}%;--c:${s.c}`; fill.append(b);
+    const n = document.createElement('button'); n.type = 'button'; n.className = 'name'; n.dataset.k = s.name; n.textContent = s.short; n.style.bottom = (lo + hi) / 2 + '%'; n.onclick = () => goTime(s.from); names.append(n);
+  });
+  TIMES.forEach(t => { const m = document.createElement('i'); m.className = 'st'; m.style.bottom = (1 - t / KMAX) * 100 + '%'; fill.append(m); });
+  [21, 18, 15, 12, 9, 6, 3, 0].forEach(t => { const m = document.createElement('span'); m.className = 'mt' + (t % 21 ? '' : ' end'); m.style.bottom = (1 - t / KMAX) * 100 + '%'; m.textContent = t ? `${t},000` : 'today'; marks.append(m); });
+  const at = e => { const r = col.getBoundingClientRect(); return KMAX * clamp((e.clientY - r.top) / r.height, 0, 1); }; let on = false;
+  col.addEventListener('pointerdown', e => { on = true; capture(col, e); setPlaying(false); setTime(at(e)); });
+  col.addEventListener('pointermove', e => { if (on) setTime(at(e)); }); for (const t of ['pointerup', 'pointercancel']) col.addEventListener(t, () => { on = false; });
+  col.addEventListener('keydown', e => { const d = { ArrowUp: -0.1, ArrowRight: -0.1, ArrowDown: 0.1, ArrowLeft: 0.1, PageUp: -1, PageDown: 1 }[e.key]; if (d) { setPlaying(false); setTime(ka + d); } else if (e.key === 'Home') goTime(KMAX); else if (e.key === 'End') goTime(0); else return; e.preventDefault(); e.stopPropagation(); });
+}
+
+/* ---- what happened at one place ---- */
+let probe = null;
+const unhalf = v => THREE.DataUtils.fromHalfFloat(v);
+function groundAt(lon, lat) {                                         // from the finest elevation tile in memory
+  for (let z = 5; z >= 0; z--) {
+    const s = 180 / 2 ** z, x = clamp(Math.floor((lon + 180) / s), 0, 2 ** (z + 1) - 1), y = clamp(Math.floor((90 - lat) / s), 0, 2 ** z - 1), n = nodes.get(`${z}/${x}_${y}`); if (!n?.tex.h) continue;
+    const d = n.tex.h.cpu, i = clamp(Math.floor((lon - n.west) / s * N), 0, N - 1) + 1, j = clamp(Math.floor((n.north - lat) / s * N), 0, N - 1) + 1, k = j * d.w + i, c = d.s ? d.s[k] : 0, lake = c > 100 && c < 255;
+    let ice = 0, edge = -64; const m = z > 4 ? nodes.get(`4/${x >> 1}_${y >> 1}`) : n;
+    if (m?.tex.i) { const q = m.tex.i.cpu, a = clamp(Math.floor((lon - m.west) / m.s * N), 0, N - 1) + 1, b = clamp(Math.floor((m.north - lat) / m.s * N), 0, N - 1) + 1, p = (b * q.w + a) * 4; ice = q.px ? q.px[p] * 256 + q.px[p + 1] : 0; edge = (q.px[p + 2] - 128) / 2; }
+    return { h: unhalf(d.h[k]), lev: c === 0 ? -1e5 : c === 255 ? 1e4 : -150 + 2 * (c - (lake ? 101 : 1)), lake, km: s / N * 111.195, ice, edge };
+  }
+  return null;
+}
+function stateAt(g, lon, lat, k) {                                    // mirrors the shader
+  const c = coarseAt(lon, lat, k), c0 = coarseAt(lon, lat, 0), w = (1 - smooth(15, 70, Math.abs(c[2] - c0[2]))) * (1 - smooth(3, 7, k)), s = mix(c[2], g.edge, w);
+  const Hc = Math.max(c[1], 0) * smooth(-20, 60, c[2]), H = mix(Hc, Math.max(g.ice + c[1] - c0[1], 0), w);
+  if (s > 0) return { is: 'ice', H, z: mix(c[3] + c[0] + Hc, g.h + c[0] + H, w), dB: c[0] };
+  if (Math.max(g.h, g.lev) + c[0] < 0) return { is: 'sea', depth: Math.max(-(g.h + c[0]), 0), dB: c[0] };
+  if (g.lake && g.h < g.lev - 5) return { is: 'lake', depth: g.lev - g.h, dB: c[0] };
+  if (g.h < -12 && g.lev > 3) return { is: 'basin', z: g.h, dB: c[0] };         // below today's sea behind a barrier: Caspian, Dead Sea
+  return { is: 'land', z: g.h + c[0], dB: c[0] };
+}
+const NAMES = { ice: 'Under ice', sea: 'Sea', lake: 'Lake, cut off from the sea', land: 'Land', basin: 'Basin the ocean does not reach' }, COL = { ice: '#dfe9f2', sea: '#1d5b86', lake: '#5fa3b8', land: '#8a9a5b', basin: '#a08d6a' };
+function setProbe(ll) { probe = ll && { lon: ll[0], lat: ll[1] }; $('probe').hidden = !probe; pin.visible = !!probe; if (probe) { dirOf(probe.lon, probe.lat, pin.position); probe.g = null; drawProbe(); } dirty = true; }
+const m0 = x => fmt(Math.abs(x) < 0.5 ? 0 : x).replace('-', '−');
+function drawProbe() {
+  const { lon, lat } = probe, g = groundAt(lon, lat); if (!g) return;
+  if (!probe.g || probe.g.km !== g.km || probe.g.edge !== g.edge) { probe.g = g; probe.hist = []; for (let k = KMAX; k > -0.01; k -= 0.1) probe.hist.push(stateAt(g, lon, lat, Math.max(k, 0))); }
+  const s = stateAt(probe.g, lon, lat, ka), H = probe.hist, W = 268, runs = [];
+  H.forEach((q, i) => { const r = runs[runs.length - 1]; if (r && r.is === q.is) r.b = i; else runs.push({ is: q.is, a: i, b: i }); });
+  const ev = runs.slice(1).map((r, i) => `<li><b>${fmt(Math.round((KMAX - (r.a - 0.5) / 10) * 10) * 100)}</b> years ago: ${{ ice: 'covered by ice', sea: runs[i].is === 'ice' ? 'the ice left, the sea came in' : 'flooded by the sea', lake: 'cut off as a lake', basin: 'cut off from the ocean', land: runs[i].is === 'ice' ? 'free of ice' : 'became dry land' }[r.is]}</li>`);
+  const bar = runs.map(r => `<rect x="${r.a / (H.length - 1) * W}" y="0" width="${Math.max((r.b - r.a + 1) / (H.length - 1) * W, 1)}" height="12" fill="${COL[r.is]}"/>`).join('');
+  const now = { ice: `ice <b>${m0(s.H)} m</b> thick, its surface <b>${m0(s.z)} m</b> above the sea`, sea: `water <b>${m0(s.depth)} m</b> deep`, lake: `up to <b>${m0(s.depth)} m</b> deep`, land: `<b>${m0(s.z)} m</b> above the sea of the time`, basin: `its floor lies <b>${m0(-s.z)} m</b> below today’s sea level. Lakes in such basins, like the Caspian, are drawn as they are today` }[s.is];
+  $('probeBody').innerHTML = `<p class="where">${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(2)}° ${lon >= 0 ? 'E' : 'W'}</p>
+    <h3>${NAMES[s.is]}</h3><p>${dateText(ka)}: ${now}.</p>
+    <svg viewBox="0 0 ${W} 26" role="img" aria-label="Land, sea and ice here through time">${bar}<rect x="${clamp((KMAX - ka) / KMAX * W - 1, 0, W - 2)}" y="-1" width="2" height="15" fill="#ff7a35"/><text x="0" y="24">21,000 years ago</text><text x="${W}" y="24" text-anchor="end">today</text></svg>
+    ${ev.length ? `<ul>${ev.slice(0, 5).join('')}</ul>` : '<p class="note">No change here between land, sea and ice in the model.</p>'}
+    <h3 class="sub">How this is known</h3>
+    <p>Ground today <b>${m0(g.h)} m</b>, observed (ETOPO 2022, ${g.km < 1.5 ? '1 km' : 'about ' + Math.round(g.km) + ' km at this zoom'}). Change of ground against sea since then <b>${m0(-s.dB)} m</b>, modelled (ICE-7G, about 110 km, every 500 years).</p>
+    <p class="note">Read the dates as good to several centuries at best. Erosion, sediment and tides are not included.</p>`;
+}
+const pin = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)), new THREE.ShaderMaterial({ transparent: true, depthTest: false, vertexShader: `void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = 26.0; }`, fragmentShader: 'void main(){ float r = length(gl_PointCoord - 0.5) * 26.0; float a = smoothstep(1.4, 0.4, abs(r - 8.0)) + smoothstep(2.6, 1.6, r); gl_FragColor = vec4(1.0, 0.48, 0.21, a); }' })); pin.visible = false; pin.frustumCulled = false; pin.renderOrder = 5; scene.add(pin);
+
+/* ---- names on the map ---- */
+const labels = PLACES.map(p => { const el = document.createElement('div'); el.className = 'label ' + (p.kind || ''); el.textContent = p.name; $('labels').append(el); return { ...p, el, v: dirOf(p.lon, p.lat), w: 0, on: false }; });
+const _v = new THREE.Vector3();
+function updateLabels() {
+  const W = canvas.clientWidth, H = canvas.clientHeight, km = cam.dist * RE, placed = []; const on = document.body.classList.contains('show-labels');
+  for (const L of labels) {
+    let show = on && ka <= (L.from ?? 99) && ka >= (L.to ?? -1) && km < (L.max || 1e9) && km > (L.min || 0), x = 0, y = 0;
+    if (show) { show = L.v.dot(camera.position) > 1.04; _v.copy(L.v).project(camera); x = (_v.x + 1) / 2 * W; y = (1 - _v.y) / 2 * H; show &&= x > 20 && x < W - 20 && y > 20 && y < H - 20; }
+    if (show) { L.w ||= L.el.offsetWidth; const b = [x - L.w / 2 - 6, y - 12, x + L.w / 2 + 6, y + 12]; show = !placed.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]); if (show) { placed.push(b); L.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`; } }
+    if (show !== L.on) { L.on = show; L.el.style.opacity = show ? 1 : 0; }
+  }
+}
+
+/* ---- controls ---- */
+const POPS = [['placesBtn', 'placesPop'], ['optsBtn', 'optsPop']];
+const closePops = () => POPS.forEach(([b, p]) => { $(p).hidden = true; $(b).setAttribute('aria-expanded', 'false'); });
+POPS.forEach(([b, p]) => { $(b).onclick = () => { const o = $(p).hidden; closePops(); $(p).hidden = !o; $(b).setAttribute('aria-expanded', String(o)); }; });
+canvas.addEventListener('pointerdown', closePops);
+STORIES.forEach(s => { const b = document.createElement('button'); b.type = 'button'; b.className = 'item hot'; b.textContent = s.name; b.onclick = () => { closePops(); setProbe(null); setPlaying(false); flyTo(s, 2.6); glide = { a: ka, b: s.from, t: 0, dur: 2.6, then: () => { speed = s.speed || 0.35; setPlaying(true, s.to); } }; }; $('storyList').append(b); });
+VIEWS.forEach(s => { const b = document.createElement('button'); b.type = 'button'; b.className = 'item'; b.textContent = s.name; b.onclick = () => { closePops(); flyTo(s); }; $('viewList').append(b); });
+function toggle(id, key, def, fn) { const b = $(id), set = v => { b.setAttribute('aria-pressed', String(v)); fn(v); dirty = true; }; const p = key && pref(key); set(p == null ? def : p === '1'); b.onclick = () => { const v = b.getAttribute('aria-pressed') !== 'true'; if (key) pref(key, v ? '1' : '0'); set(v); }; }
+toggle('tCoast', 'coast', true, v => { U.uCoast.value = v ? 1 : 0; });
+toggle('tLabels', 'labels', true, v => document.body.classList.toggle('show-labels', v));
+toggle('tSpin', null, true, v => { spin = v; });
+$('evidenceBtn').onclick = () => { const o = $('evidence').hidden; $('evidence').hidden = !o; $('evidenceBtn').setAttribute('aria-expanded', String(o)); };
+if (innerWidth < 1000) $('evidenceBtn').click();                       // small screens: the globe first
+$('more').onclick = () => { const o = $('stageText').hidden; $('stageText').hidden = !o; $('more').setAttribute('aria-expanded', String(o)); syncTitle(); };
+$('probeX').onclick = () => setProbe(null); $('play').onclick = togglePlay; $('compass').onclick = () => flyTo({ lon: cam.lon, lat: cam.lat, km: cam.dist * RE }, 0.7); $('globeBtn').onclick = () => flyTo({ lon: cam.lon, lat: clamp(cam.lat, -35, 45), km: homeKm() });
+for (const [b, m, x] of [['helpBtn', 'help', 'helpClose'], ['aboutBtn', 'about', 'aboutClose'], ['creditBtn', 'about', 'aboutClose']]) { $(b).onclick = () => { closePops(); $(m).hidden = false; $(x).focus(); }; $(x).onclick = () => { $(m).hidden = true; }; $(m).onclick = e => { if (e.target === $(m)) $(m).hidden = true; }; }
+const keys = new Set();
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase();
+  if (k === 'escape') { if (!$('help').hidden || !$('about').hidden) { $('help').hidden = $('about').hidden = true; } else { closePops(); setProbe(null); } return; }
+  if (e.target.closest?.('button, input') && (k === ' ' || k === 'enter')) return;
+  if (k === 'p' || k === ' ') { togglePlay(); e.preventDefault(); } else if (k === 'n') $('compass').click(); else if (k === 'g') $('globeBtn').click(); else if (k === '[') goTime(Math.min(KMAX, Math.floor(ka + 1.001))); else if (k === ']') goTime(Math.max(0, Math.ceil(ka - 1.001))); else if ('wasdqerfzx'.includes(k)) { keys.add(k); fly = null; stopSpin(); }
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
+function stepKeys(dt) {
+  if (!keys.size) return; const d = k => keys.has(k) ? 1 : 0, a = cam.head * RAD, v = Math.min(cam.dist, 1.4) * 32 * dt, x = d('d') - d('a'), y = d('w') - d('s');
+  cam.lon += v * (x * Math.cos(a) + y * Math.sin(a)) / Math.max(Math.cos(cam.lat * RAD), 0.15); cam.lat += v * (y * Math.cos(a) - x * Math.sin(a)); cam.head = wrap(cam.head + (d('e') - d('q')) * 60 * dt); cam.tilt += (d('r') - d('f')) * 40 * dt; cam.dist *= Math.exp((d('x') - d('z')) * 1.4 * dt); dirty = true;
+}
+function syncTitle() { document.documentElement.style.setProperty('--title-b', Math.round(document.querySelector('.title').getBoundingClientRect().bottom) + 'px'); }
+const homeKm = () => 3.45 * RE * Math.max(1, 0.82 / (innerWidth / innerHeight));
+
+/* ---- frames ---- */
+let slow = 0, prMax = Math.min(devicePixelRatio || 1, 2);
+function resize() { const w = innerWidth, h = innerHeight; pr = Math.min(pr || prMax, prMax); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h; labels.forEach(l => { l.w = 0; }); dirty = true; syncTitle(); }
+addEventListener('resize', resize); pr = prMax; resize();
+let last = 0, frames = 0, busy = 0;
+function frame(now, force) {
+  const dt = clamp((now - last) / 1000, 0, 0.1); last = now;
+  stepFly(dt); stepKeys(dt); stepTime(dt);
+  if (spin && !fly && !document.hidden) { cam.lon = wrap(cam.lon - dt * 1.6); dirty = true; }
+  if (dirty || inFlight || force) {
+    dirty = inFlight > 0; placeCamera(); selectTiles(); renderer.render(scene, camera); updateLabels(); $('needle').setAttribute('transform', `rotate(${-cam.head} 20 20)`); frames++;
+    if (dt > 0.030 && !inFlight) slow++; else slow = Math.max(0, slow - 1);
+    if (slow > 40 && pr > 1) { pr = Math.max(1, pr - 0.25); prMax = pr; slow = 0; resize(); }
+    if (probe && !probe.g) drawProbe();
+  }
+}
+const loop = t => { frame(t); requestAnimationFrame(loop); };
+cam.dist = homeKm() / RE; setTime(KMAX); placeCamera();
+for (const k of ['0/0_0', '0/1_0']) { const [x] = k.slice(2).split('_').map(Number), n = node(0, x, 0); await Promise.all(['h', 'c', 'i'].map(async t => { if (HAS[t].has(k)) { n.tex[t] = await TEXTURE[t](urlOf(t, k)); n.state[t] = 'ready'; } $('loadBar').style.width = (parseFloat($('loadBar').style.width || 10) + 14) + '%'; })); }
+frame(performance.now(), true); $('loading').classList.add('done'); requestAnimationFrame(loop);
+if (DEBUG) window.__dbg = { cam, U, nodes, setTime, setProbe, flyTo, frame, groundAt, stateAt, coarseAt, groundUnder, stopSpin, camera, renderer, placeCamera, get shown() { return shown; }, get inFlight() { return inFlight; }, get queue() { return queue.length; }, get failed() { return failed; }, get ka() { return ka; }, get playing() { return playing; }, get pr() { return pr; },
+  async view(k, lon, lat, km, tilt = 0, head = 0) { stopSpin(); fly = null; setPlaying(false); setTime(k); Object.assign(cam, { lon, lat, dist: km / RE, tilt, head }); placeCamera(); return this.settle(); },
+  async settle(ms = 15000) { const t0 = performance.now(); let calm = 0; while (performance.now() - t0 < ms && calm < 3) { dirty = true; frame(last + 16, true); calm = inFlight || queue.length ? 0 : calm + 1; await new Promise(r => setTimeout(r, 25)); } return { ms: Math.round(performance.now() - t0), tiles: shown.length, failed }; } };
