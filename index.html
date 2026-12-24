@@ -190,6 +190,7 @@ body:not(.show-labels) .label { display: none; }
   <div class="p-head"><h2>Layers</h2><button class="x" type="button" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
   <div class="p-body">
     <div class="layer"><div>Ice sheets and sea level <span class="tag mod">modelled</span></div><p>ICE-7G, fitted to old shorelines and to how the land still rises. Cells of about 110 km, every 500 years. <span id="stepNote"></span></p></div>
+    <div class="layer"><div>Edges of the great ice sheets <span class="tag map">mapped</span></div><p>North America every 500 years, northern Europe every 1,000, drawn from moraines and dated finds. The thickness inside them is the model’s. Greenland, Iceland, Patagonia and Antarctica still have the model’s rounded edges.</p></div>
     <div class="layer"><div>Alpine icefield <span class="tag mod">modelled</span></div><p>A simulation at 1 km, every 1,000 years. Its edge and the mapped one, the thin line, differ in places.</p></div>
     <div class="layer"><button id="tMtn" type="button" aria-pressed="true">Mountain glaciers <span class="tag map">mapped</span><i class="switch" aria-hidden="true"></i></button><p>Frosted areas: each range’s largest known extent between 57,000 and 14,000 years ago. The ranges did not peak together; in eastern Siberia it was often 40,000 years ago or more. The maps do not show the melting, so this layer simply fades out between 18,000 and 14,000 years ago.</p></div>
     <div class="layer"><div>Shape of the land <span class="tag obs">observed</span></div><p>Today’s elevation and seafloor at 1 km, moved up and down by the model. Erosion and sediment since then are left out.</p></div>
@@ -209,6 +210,7 @@ body:not(.show-labels) .label { display: none; }
     <dl class="keys"><dt>Drag</dt><dd>move the map</dd><dt>Scroll, pinch</dt><dd>zoom</dd><dt>Right-drag, Shift-drag</dt><dd>turn and, close up, tilt</dd><dt>Click, tap</dt><dd>this place through time</dd><dt>P or Space</dt><dd>play or pause</dd><dt>[ and ]</dt><dd>a thousand years back or on</dd><dt>W A S D, Z X</dt><dd>move, zoom</dd><dt>Q E, R F</dt><dd>turn, tilt</dd></dl>
     <h3>How it is made</h3>
     <p>ICE-7G gives the thickness of the ice, and how far the ground stood above or below the sea of the time, on a one-degree grid every 500 years. That change is added to today’s elevation at 1 km, and wherever the result is below zero and the ocean can reach it, there is sea. Between two steps everything is interpolated, and ice margins move rather than fade.</p>
+    <p>In North America and northern Europe the edge of the ice comes from maps instead (NADI-1 and DATED-1, their best estimates). The model’s thickness is brought down to that edge with the steep profile of a real ice sheet; where the map has ice and the model has none, the thickness is only that profile.</p>
     <p>Low ground behind a barrier, such as the Caspian or the Dead Sea, stays dry. Large basins of today’s sea that were cut off, such as the Black Sea, are drawn as lakes filled to their outlet; the true level of these lakes is debated. Shallower ones, such as the lake in the Gulf of Carpentaria, are left dry.</p>
     <h3>How far to trust it</h3>
     <ul><li>The marks along the time slider are the ice sheet model’s steps. A date read between them is an interpolation.</li>
@@ -216,11 +218,14 @@ body:not(.show-labels) .label { display: none; }
     <li>As a test, the land bridges here break about 11,250 years ago at the Bering Strait, 9,750 between Britain and the continent, 10,250 between Australia and New Guinea. The first fits the usual dates; the other two come roughly a thousand years early.</li>
     <li>Reconstructions differ. ICE-7G puts the sea about 115 m lower 21,000 years ago and about 130 m lower at its lowest, 26,000 years ago, before this timeline starts.</li>
     <li>The simulated Alpine ice covers about as much ground 21,000 years ago as the mapped ice, but only about 70 percent of it is the same ground. It is also thicker than the traces on the mountains suggest.</li>
-    <li>The Alpine and mountain ice is drawn on top: the sea level and ice volume shown are those of ICE-7G alone.</li></ul>
+    <li>The mapped edges and the model share about 87 percent of their ice 21,000 years ago. In northern Europe that falls to about 60 percent from 15,000 to 11,000 years ago, when the model keeps more ice than the maps. Both maps also give a smallest and a largest extent, which are not shown.</li>
+    <li>The ground and sea still follow the model, so where a map has lost ice that the model keeps, the land beside the edge lies too low, and some of the water there may be wrong.</li>
+    <li>Mapped edges, Alpine and mountain ice do not change the figures: sea level and ice volume are those of ICE-7G alone.</li></ul>
     <h3>Not shown</h3>
     <p>Sea ice; lakes dammed by the ice; past vegetation; seasons, clouds and night. The drowned shelves are given the colour of the nearest land today.</p>
     <h3>Sources</h3>
     <p>Ice sheets and sea level: ICE-7G_NA (VM7), W. R. Peltier, University of Toronto; Roy and Peltier (2015) Geophys. J. Int. 201, (2017) 210, (2018) Quat. Sci. Rev. 183.</p>
+    <p>Ice edges, North America: <a href="https://doi.org/10.5281/zenodo.8161764">NADI-1</a>, Dalton and others (2023) Quat. Sci. Rev., CC BY 4.0. Northern Europe: <a href="https://doi.org/10.1594/PANGAEA.848117">DATED-1</a>, Hughes, Gyllencreutz, Lohne, Mangerud and Svendsen (2016) Boreas 45, 1–45, CC BY 3.0. Both turned into grids of 6 km.</p>
     <p>Alps: Seguinot, Ivy-Ochs, Jouvet, Huss, Funk and Preusser (2018) The Cryosphere 12, 3265–3285; <a href="https://doi.org/10.5281/zenodo.7802275">data</a>, CC BY 4.0, resampled.</p>
     <p>Mountain glaciers: <a href="https://doi.org/10.5281/zenodo.15600659">GLACIMONTIS</a>, Lima, Dulfer, Hughes, Margold, Barr, Laabs and Flantua (2026) Scientific Data, CC BY 4.0, turned into a grid. It brings together the reconstructions of some 200 studies, listed in the database.</p>
     <p>Elevation: NOAA NCEI, ETOPO 2022. Colour: NASA Earth Observatory, Blue Marble Next Generation, July 2004. Stars: Yale Bright Star Catalogue. Milky Way: NASA/GSFC Scientific Visualization Studio, Deep Star Maps 2020 (Gaia DR2: ESA/Gaia/DPAC).</p>
@@ -231,6 +236,6 @@ body:not(.show-labels) .label { display: none; }
 
 <div id="loading"><div class="load-in"><p class="load-place">EarthLab</p><div class="load-bar"><i id="loadBar"></i></div><p id="loadMsg">Loading the Earth</p></div></div>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
-<script type="module" src="viewer.js?v=202612241101"></script>
+<script type="module" src="viewer.js?v=202612241125"></script>
 </body>
 </html>

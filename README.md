@@ -14,13 +14,15 @@ Run locally: `python3 -m http.server 8770 --directory earthlab`, then http://loc
 
 ## How it works
 Every pixel combines a fixed 1 km tile (ground, the level at which the ocean gets in, today's ice, colour) with three moving
-1 degree fields from ICE-7G: change of ground against sea, ice thickness, signed distance to the ice margin. The shader decides
+1 degree fields from ICE-7G (and, for the great northern ice sheets, mapped edges on a 6 km grid): change of ground against sea, ice thickness, signed distance to the ice margin. The shader decides
 land, sea, lake or ice, so time moves without loading anything. `stateAt` in `viewer.js` mirrors the shader for the click panel.
 
 ## Data and licences
 | Input | Use | Terms |
 |---|---|---|
 | ICE-7G_NA (VM7), W. R. Peltier, Univ. of Toronto | ice, sea level | free to download, papers to cite; **no licence stated: ask before publishing** |
+| NADI-1, Dalton et al. 2023, [Zenodo 8161764](https://doi.org/10.5281/zenodo.8161764) | mapped ice edges, North America | CC BY 4.0 |
+| DATED-1, Hughes et al. 2016, [PANGAEA 848117](https://doi.org/10.1594/PANGAEA.848117) | mapped ice edges, northern Europe | CC BY 3.0 |
 | Seguinot et al. 2018, [Zenodo 7802275](https://doi.org/10.5281/zenodo.7802275) | Alpine icefield | CC BY 4.0 |
 | GLACIMONTIS, Lima et al. 2026, [Zenodo 15600659](https://doi.org/10.5281/zenodo.15600659) | mapped mountain glaciers | CC BY 4.0; cite the original studies when using single ranges |
 | ETOPO 2022, NOAA NCEI | elevation | US government data |
@@ -28,6 +30,7 @@ land, sea, lake or ice, so time moves without loading anything. `stateAt` in `vi
 | Yale Bright Star Catalogue; NASA SVS Deep Star Maps 2020 | sky | as in the Chicxulub viewer |
 
 ## Known limits
-See "About" in the viewer. The Alpine icefield is a simulation (Seguinot et al. 2018, CC BY 4.0) whose edge differs from the mapped one;
+See "About" in the viewer. The edges of the North American and Eurasian ice sheets are mapped (`pipeline/margins.py`), but thickness, ground and sea
+stay those of ICE-7G; Greenland, Iceland, Patagonia and Antarctica keep its rounded edges. The Alpine icefield is a simulation (Seguinot et al. 2018, CC BY 4.0) whose edge differs from the mapped one;
 the other mountain glaciers are mapped maximum extents (GLACIMONTIS, CC BY 4.0) of different ages, without a retreat. No sea ice,
 no ice-dammed lakes, no erosion or sediment, today's land colours at all times.

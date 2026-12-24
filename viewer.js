@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLACES, STAGES, VIEWS, STORIES } from './story.js?v=202612241101';
+import { PLACES, STAGES, VIEWS, STORIES } from './story.js?v=202612241125';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
@@ -35,6 +35,10 @@ onmessage = async e => {
       postMessage({ id, w: im.width, h, s: any ? s : null }, any ? [h.buffer, s.buffer] : [h.buffer]);
     } else if (kind === 'm') {
       const s = new Uint8Array(n * 2); for (let i = 0, j = 0; i < n; i++, j += 4) { s[2 * i] = d[j]; s[2 * i + 1] = d[j + 1]; } postMessage({ id, w: im.width, s }, [s.buffer]);
+    } else if (kind === 'edge') {                                      // three layers to a panel -> one byte a texel
+      const { cols, rows, layers } = arg, nx = im.width / cols, ny = im.height / rows, o = new Uint8Array(nx * ny * layers); let q = 0;
+      for (let l = 0; l < layers; l++) { const t = l / 3 | 0, c = l % 3; for (let y = 0; y < ny; y++) { let j = (((t / cols | 0) * ny + y) * im.width + (t % cols) * nx) * 4 + c; for (let x = 0; x < nx; x++, j += 4) o[q++] = d[j]; } }
+      postMessage({ id, nx, ny, o }, [o.buffer]);
     } else if (kind === 'alps') {                                      // panels -> layers of (thickness, distance to the edge)
       const { cols, rows, layers } = arg, nx = im.width / cols, ny = im.height / rows, o = new Uint16Array(nx * ny * layers * 2); let q = 0;
       for (let l = 0; l < layers; l++) for (let y = 0; y < ny; y++) { let j = (((l / cols | 0) * ny + y) * im.width + (l % cols) * nx) * 4; for (let x = 0; x < nx; x++, j += 4) { o[q++] = THICK[d[j] << 8 | d[j + 1]]; o[q++] = DIST[d[j + 2]]; } }
@@ -99,6 +103,28 @@ function alpsAt(lon, lat, k) {                                        // as in t
   return r;
 }
 
+/* ---- mapped edges of the great ice sheets (NADI-1, DATED-1): signed distance to the edge, a layer per map, on equal-area grids
+        around the pole; the last layer says where the map counts.  12 km cells at once, 6 km when you come near ---- */
+const edges = {};
+async function loadEdge(k, fine) {
+  const E = META.margins[k], d = await pool('edge', `data/edge_${k}${fine ? '' : '_lo'}.webp?v=${TL.stamp || 0}`, E);
+  const t = new THREE.DataArrayTexture(d.o, d.nx, d.ny, E.layers); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.internalFormat = 'R8'; t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  edges[k]?.tex.dispose(); edges[k] = { E, tex: t, d, fine }; return t;
+}
+await Promise.all([loadEdge('na', false), loadEdge('eu', false)]);
+const edgeLayer = (E, k) => { const A = E.ages; if (k >= A[0]) return 0; for (let i = 1; i < A.length; i++) if (k >= A[i]) return i - 1 + (A[i - 1] - k) / (A[i - 1] - A[i]); return A.length - 1; };
+const taper = (H, d) => { const cap = 126 * Math.sqrt(Math.max(d, 0)); return mix(Math.min(Math.max(H, 0.4 * cap), cap), Math.max(H, 0.4 * cap), smooth(30, 126, d)); };
+function mappedAt(lon, lat, k) {                                      // as in the shader: [distance inside the edge (km), how far the map counts (0..1)]
+  let s = 0, w = 0;
+  for (const { E, d } of Object.values(edges)) {
+    const r = 2 * RE * Math.sin((90 - lat) * RAD / 2), a = (lon - E.lon0) * RAD, x = (r * Math.sin(a) - E.x0) / E.w * d.nx - 0.5, y = (E.y1 + r * Math.cos(a)) / E.h * d.ny - 0.5; if (x < -0.5 || y < -0.5 || x > d.nx - 0.5 || y > d.ny - 0.5) continue;
+    const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, at = l => { let v = 0; for (const [p, q, u] of [[i, j, (1 - fx) * (1 - fy)], [i + 1, j, fx * (1 - fy)], [i, j + 1, (1 - fx) * fy], [i + 1, j + 1, fx * fy]]) v += u * d.o[(l * d.ny + clamp(q, 0, d.ny - 1)) * d.nx + clamp(p, 0, d.nx - 1)]; return v; };
+    const L = edgeLayer(E, k), l0 = Math.floor(L), l1 = Math.min(l0 + 1, E.ages.length - 1), g = at(E.layers - 1) / 255; if (g > w) { w = g; s = mix(at(l0), at(l1), L - l0) - 128; }
+  }
+  if (w === 0 && lat > 15 && lat < 50 && lon > -170 && lon < -50) { w = 1; s = -127; }
+  return [s, w];
+}
+
 /* ---- scene ---- */
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: DEBUG });
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor(0x020306);
@@ -112,7 +138,8 @@ const ZERO_S = one(new Uint8Array([0]), THREE.RedFormat, THREE.UnsignedByteType)
 const GREY = one(new Uint8Array([70, 72, 60, 255]), THREE.RGBAFormat, THREE.UnsignedByteType); GREY.colorSpace = THREE.SRGBColorSpace;
 
 const U = { tT: { value: coarse.tex }, uL: { value: 0 }, uKa: { value: 0 }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uCam: { value: new THREE.Vector3() }, uKmPx: { value: 10 }, uRelief: { value: 1 }, uCoast: { value: 1 }, uEdge: { value: 1 },
-  tA: { value: alps.tex }, uA: { value: new THREE.Vector4(TA.west, TA.north, 1 / (TA.east - TA.west), 1 / (TA.north - TA.south)) }, uAL: { value: 0 }, uAw: { value: 1 }, uMtn: { value: 1 } };
+  tA: { value: alps.tex }, uA: { value: new THREE.Vector4(TA.west, TA.north, 1 / (TA.east - TA.west), 1 / (TA.north - TA.south)) }, uAL: { value: 0 }, uAw: { value: 1 }, uMtn: { value: 1 },
+  tNa: { value: edges.na.tex }, tEu: { value: edges.eu.tex }, uNl: { value: 0 }, uEl: { value: 0 } };
 const COARSE_GLSL = `
 precision highp sampler2DArray;
 uniform sampler2DArray tT; uniform float uL;
@@ -142,13 +169,27 @@ vec2 alpsAt(vec2 ll) {                                                   // x di
 uniform float uKa; uniform sampler2D tH, tI; uniform vec4 uTile; uniform vec3 uH, uI;      // tile: west, north, size (deg); texture windows: offset, scale
 vec2 win(vec3 w, vec2 uv) { return (1.0 + (w.xy + uv * w.z) * ${N}.0) / ${N + 2}.0; }
 // ice here and now: x signed distance to its edge (km), y thickness (m), z surface (m over that time's sea)
+uniform sampler2DArray tNa, tEu; uniform float uNl, uEl; float gMap;     // gMap: 1 where a mapped edge replaces the model's
+vec2 edgeIn(sampler2DArray t, vec4 box, float lon0, float layers, float l, vec2 ll) {
+  float r = 2.0 * ${RE.toFixed(1)} * sin(radians(90.0 - ll.y) * 0.5), a = radians(ll.x - lon0); vec2 p = vec2((r * sin(a) - box.x) / box.z, (box.y + r * cos(a)) / box.w);
+  if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) return vec2(-127.0, 0.0);
+  float i = floor(l); return vec2(mix(textureLod(t, vec3(p, i), 0.0).r, textureLod(t, vec3(p, min(i + 1.0, layers - 2.0)), 0.0).r, l - i) * 255.0 - 128.0, textureLod(t, vec3(p, layers - 1.0), 0.0).r);
+}
+vec2 mappedAt(vec2 ll) {
+  if (ll.y < 15.0) return vec2(-127.0, 0.0);
+  vec2 a = edgeIn(tNa, vec4(${['x0', 'y1', 'w', 'h'].map(q => META.margins.na[q].toFixed(1)).join(', ')}), ${META.margins.na.lon0.toFixed(1)}, ${META.margins.na.layers}.0, uNl, ll), b = edgeIn(tEu, vec4(${['x0', 'y1', 'w', 'h'].map(q => META.margins.eu[q].toFixed(1)).join(', ')}), ${META.margins.eu.lon0.toFixed(1)}, ${META.margins.eu.layers}.0, uEl, ll);
+  vec2 m = a.y > b.y ? a : b; return m.y == 0.0 && ll.y < 50.0 && ll.x > -170.0 && ll.x < -50.0 ? vec2(-127.0, 1.0) : m;
+}
+float taper(float H, float d) { float cap = 126.0 * sqrt(max(d, 0.0)), a = max(H, 0.4 * cap); return mix(min(a, cap), a, smoothstep(30.0, 126.0, d)); }   // the model's thickness, brought down to the mapped edge as stiff ice would
 vec3 iceAt(vec2 ll, vec2 uv, vec4 c, vec4 c0, float h) {
+  vec2 mp = mappedAt(ll); gMap = mp.y;
   vec4 q = textureLod(tI, win(uI, uv), 0.0) * 255.0;
   float d0 = (q.b - 128.0) * 0.5, t0 = q.r * 256.0 + q.g;                // today's ice at 2 km
   float w = (1.0 - smoothstep(15.0, 70.0, abs(c.z - c0.z))) * (1.0 - smoothstep(3.0, 7.0, uKa));   // today's detail, where and while the margin has not moved
   float s = mix(c.z, d0, w), Hc = max(c.y, 0.0) * smoothstep(-20.0, 60.0, c.z);
   float H = mix(Hc, max(t0 + c.y - c0.y, 0.0), w);
-  return vec3(s, H, mix(c.w + c.x + Hc, h + c.x + H, w));
+  s = clamp(s, -127.0, 127.0); vec3 own = vec3(s, H, mix(c.w + c.x + Hc, h + c.x + H, w)); if (gMap <= 0.0) return own;
+  float Hm = taper(c.y, mp.x); return mix(own, vec3(mp.x, Hm, c.w + c.x + Hm), gMap);
 }
 `;
 const VS = COARSE_GLSL + GROUND_GLSL + `
@@ -206,9 +247,9 @@ void main() {
     col = mix(col, min(firn * mix(0.50, 1.0, clamp(relief(g + gt, lift * 1.3) / 1.2, 0.0, 1.15)), vec3(0.93)), alp);
   }
   // ice
-  vec3 ic = iceAt(vLL, vUv, c, c0, h); float ia = max(fwidth(ic.x), 0.01), ice = smoothstep(-ia * 0.6, ia * 0.6, ic.x);
+  vec3 ic = iceAt(vLL, vUv, c, c0, h); float ia = max(fwidth(ic.x), 0.01), ice = smoothstep(-ia * 0.6, ia * 0.6, ic.x) * mix(1.0, uAw, gMap);      // the small ice caps of today are in the satellite picture
   if (ice > 0.0) {
-    vec2 dx = dFdx(vLL) * vec2(coslat, 1.0) * 111195.0, dy = dFdy(vLL) * vec2(coslat, 1.0) * 111195.0; float zs = c.w + c.x + max(c.y, 0.0), zx = dFdx(zs), zy = dFdy(zs), det = dx.x * dy.y - dx.y * dy.x;
+    vec2 dx = dFdx(vLL) * vec2(coslat, 1.0) * 111195.0, dy = dFdy(vLL) * vec2(coslat, 1.0) * 111195.0; float zs = mix(c.w + c.x + max(c.y, 0.0), ic.z, gMap), zx = dFdx(zs), zy = dFdy(zs), det = dx.x * dy.y - dx.y * dy.x;
     vec2 gi = abs(det) > 1e-6 ? vec2(zx * dy.y - zy * dx.y, zy * dx.x - zx * dy.x) / det : vec2(0.0); gi *= min(1.0, 0.05 / max(length(gi), 1e-5));
     float bare = exp(-max(ic.x, 0.0) / 28.0) * smoothstep(1600.0, 200.0, ic.y);   // darker, bluer ice toward the margin, where summer strips the snow
     vec3 snow = mix(vec3(0.80, 0.85, 0.90), vec3(0.44, 0.55, 0.64), 0.75 * bare) * mix(0.62, 1.0, relief(gi, 17.0) / 1.2);
@@ -305,6 +346,7 @@ function selectTiles() {
     dress(n); shown.push(n);
   };
   walk(node(0, 0, 0)); walk(node(0, 1, 0)); pump();
+  if (cam.dist * RE < 5500) for (const [k, lo, la] of [['na', -100, 60], ['eu', 30, 65]]) if (!edges[k].fine && !edges[k].busy && dirOf(lo, la, _q).dot(cam) / R > 0.66) { edges[k].busy = true; loadEdge(k, true).then(t => { U[k === 'na' ? 'tNa' : 'tEu'].value = t; if (probe) probe.g = null; dirty = true; }, e => console.warn('edge', e)); }
   if (!alps.fine && !alps.busy && cam.dist * RE < 3600 && Math.hypot(clat - 46.5, (((clon - 10.5 + 540) % 360) - 180) * 0.7) < 14) { alps.busy = true; loadAlps(true).then(t => { U.tA.value = t; if (probe) probe.g = null; dirty = true; }, e => console.warn('alps', e)); }
   if (nodes.size > 420) for (const [k, n] of [...nodes].sort((a, b) => a[1].used - b[1].used).slice(0, nodes.size - 340)) {
     if (n.z < 2 || n.used === frameNo || Object.values(n.state).includes('loading')) continue;
@@ -404,7 +446,7 @@ const calendar = k => { const y = 1950 - k * 1000; return k < 0.005 ? '' : y > 0
 const stageAt = k => STAGES.find(s => k > s.to || s.to === 0) || STAGES[STAGES.length - 1];
 let stageNow = null; const seaY = k => 14 + 78 * clamp(-seriesAt(k, 'sea') / 116, 0, 1);      // the sea's surface in the time slider, % from the top
 function setTime(k) {
-  ka = clamp(k, 0, KMAX); U.uL.value = (KMAX - ka) / 0.5; U.uKa.value = ka; U.uAL.value = clamp(TA.ages[0] - ka, 0, TA.ages.length - 1); U.uAw.value = alpsWeight(ka); dirty = true;
+  ka = clamp(k, 0, KMAX); U.uL.value = (KMAX - ka) / 0.5; U.uKa.value = ka; U.uAL.value = clamp(TA.ages[0] - ka, 0, TA.ages.length - 1); U.uAw.value = alpsWeight(ka); U.uNl.value = edgeLayer(META.margins.na, ka); U.uEl.value = edgeLayer(META.margins.eu, ka); dirty = true;
   $('time').textContent = dateText(ka); $('clock').textContent = calendar(ka);
   const st = stageAt(ka); if (st !== stageNow) { stageNow = st; $('stageName').textContent = st.name; $('stageText').textContent = st.text; document.querySelectorAll('.stage').forEach(b => b.classList.toggle('on', b.dataset.k === st.name)); }
   const p = (1 - ka / KMAX) * 100; const c = $('col'); $('time-bar').style.setProperty('--p', p + '%'); c.setAttribute('aria-valuenow', Math.round(p * 10)); c.setAttribute('aria-valuetext', dateText(ka));
@@ -451,7 +493,8 @@ function groundAt(lon, lat) {                                         // from th
 function stateAt(g, lon, lat, k) {                                    // mirrors the shader
   const c = coarseAt(lon, lat, k), c0 = coarseAt(lon, lat, 0), w = (1 - smooth(15, 70, Math.abs(c[2] - c0[2]))) * (1 - smooth(3, 7, k)), s = mix(c[2], g.edge, w);
   const Hc = Math.max(c[1], 0) * smooth(-20, 60, c[2]), H = mix(Hc, Math.max(g.ice + c[1] - c0[1], 0), w);
-  if (s > 0) return { is: 'ice', H, z: mix(c[3] + c[0] + Hc, g.h + c[0] + H, w), dB: c[0] };
+  const [ms, mw] = mappedAt(lon, lat, k), se = mix(s, ms, mw); let Hx = H, z = mix(c[3] + c[0] + Hc, g.h + c[0] + H, w); if (mw > 0) { const Hm = taper(c[1], ms); Hx = mix(H, Hm, mw); z = mix(z, c[3] + c[0] + Hm, mw); }
+  if (se > 0 && (mw < 0.5 || alpsWeight(k) > 0.5)) return { is: 'ice', H: Hx, z, dB: c[0], map: mw > 0.5 };
   const al = alpsAt(lon, lat, k); if (al[0] > 0 && alpsWeight(k) > 0.5) return { is: 'ice', alp: true, H: al[1], z: g.h + c[0] + al[1], dB: c[0] };
   if (Math.max(g.h, g.lev) + c[0] < 0) return { is: 'sea', depth: Math.max(-(g.h + c[0]), 0), dB: c[0] };
   if (g.lake && g.h < g.lev - 5) return { is: 'lake', depth: g.lev - g.h, dB: c[0] };
@@ -479,7 +522,7 @@ function drawProbe() {
     ${ev.length ? `<ul>${ev.slice(0, 5).join('')}</ul>` : '<p class="note">No change here between land, sea and ice in the model.</p>'}
     ${g.mapped > 0.5 ? `<p class="mapped">Inside the mapped edge of the mountain glaciers at their largest, some time between 57,000 and 14,000 years ago (GLACIMONTIS). ${inAlps ? 'The moving ice here is a simulation and does not always agree with it.' : 'No model of its melting is included, so it is not in the bar above.'}</p>` : ''}
     <h3 class="sub">How this is known</h3>
-    <p>Ground today <b>${m0(g.h)} m</b>, observed (ETOPO 2022, ${g.km < 1.5 ? '1 km' : 'about ' + Math.round(g.km) + ' km at this zoom'}). Change of ground against sea since then <b>${m0(-s.dB)} m</b>, modelled (ICE-7G, about 110 km, every 500 years).${inAlps ? ' Alpine ice: modelled (Seguinot and others 2018, 1 km, every 1,000 years).' : ''}</p>
+    <p>Ground today <b>${m0(g.h)} m</b>, observed (ETOPO 2022, ${g.km < 1.5 ? '1 km' : 'about ' + Math.round(g.km) + ' km at this zoom'}). Change of ground against sea since then <b>${m0(-s.dB)} m</b>, modelled (ICE-7G, about 110 km, every 500 years).${inAlps ? ' Alpine ice: modelled (Seguinot and others 2018, 1 km, every 1,000 years).' : ''}${mappedAt(lon, lat, ka)[1] > 0.5 && H.some(q => q.is === 'ice') ? ` Edge of the ice: mapped (${lon < -30 ? 'NADI-1, every 500 years' : 'DATED-1, every 1,000 years'}); its thickness: modelled.` : ''}</p>
     <p class="note">Read the dates as good to several centuries at best. Erosion, sediment and tides are not included.</p>`;
 }
 const pin = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)), new THREE.ShaderMaterial({ transparent: true, depthTest: false, vertexShader: `void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = 26.0; }`, fragmentShader: 'void main(){ float r = length(gl_PointCoord - 0.5) * 26.0; float a = smoothstep(1.4, 0.4, abs(r - 8.0)) + smoothstep(2.6, 1.6, r); gl_FragColor = vec4(1.0, 0.48, 0.21, a); }' })); pin.visible = false; pin.frustumCulled = false; pin.renderOrder = 5; scene.add(pin);

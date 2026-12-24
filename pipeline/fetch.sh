@@ -1,7 +1,7 @@
 #!/bin/bash
 # Download the raw inputs (~4 GB) into earthlab/raw. Resumes partial files; safe to run again.
 cd "$(dirname "$0")/../raw" || exit 1
-mkdir -p ice7g etopo bluemarble alps glacimontis
+mkdir -p ice7g etopo bluemarble alps glacimontis nadi dated
 Z=https://zenodo.org/api/records
 N=https://www.ngdc.noaa.gov/thredds/fileServer/global/ETOPO2022/30s
 P=https://www.atmosp.physics.utoronto.ca/~peltier
@@ -16,4 +16,6 @@ get https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-
 ( bad=0; while read -r f; do o=ice7g/$(basename "$f"); gzip -t "$o" 2>/dev/null || { curl -fsSL --retry 5 -o "$o" "$P/$f" && gzip -t "$o" || { echo "BAD $o"; bad=1; }; }; done < ../pipeline/ice7g_files.txt; echo "ice7g: $(ls ice7g | wc -l) files"; exit $bad ) & d=$!
 get $Z/7802275/files/alpcyc.1km.epic.pp.ex.1ka.nc/content alps/alpcyc.1km.epic.pp.ex.1ka.nc 433451764 & e=$!
 ( get $Z/15600659/files/GLACIMONTIS_SHP.zip/content glacimontis/GLACIMONTIS_SHP.zip 130153904 && unzip -qo glacimontis/GLACIMONTIS_SHP.zip -d glacimontis/shp ) & g=$!
-r=0; for p in $a $b $c $d $e $g; do wait $p || r=1; done; exit $r
+( get "$Z/8161764/files/NADI-1%20shapefiles%20Dalton%20et%20al.%20QSR.zip/content" nadi/NADI-1.zip 54725237 && unzip -qjo nadi/NADI-1.zip -d nadi/shp ) & h=$!
+( get https://store.pangaea.de/Publications/HughesA-etal_2015/DATED-1_TimeSlices_shp.zip dated/slices.zip 11545303 && unzip -qo dated/slices.zip -d dated/shp ) & i=$!
+r=0; for p in $a $b $c $d $e $g $h $i; do wait $p || r=1; done; exit $r

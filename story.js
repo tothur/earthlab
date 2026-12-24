@@ -16,7 +16,7 @@ export const PLACES = [
   { name: 'Alpine icefield', lon: 10.2, lat: 46.6, from: 21, to: 15.6, kind: 'ice', min: 500, max: 5000 },
   { name: 'Barents Sea ice', lon: 42, lat: 75, from: 21, to: 15.2, kind: 'ice', min: 1200, max: 14000 },
   { name: 'Greenland', lon: -41, lat: 73, kind: 'ice', min: 1500 },
-  { name: 'Patagonian ice', lon: -73.3, lat: -48, from: 21, to: 16, kind: 'ice', max: 12000 },
+  { name: 'Patagonian ice', lon: -73.3, lat: -48, from: 21, to: 16.4, kind: 'ice', max: 12000 },
   { name: 'Antarctica', lon: 60, lat: -80, kind: 'ice', min: 2500 },
   { name: 'Beringia', lon: -170, lat: 65.5, from: 21, to: 12, kind: 'lost', max: 18000 },
   { name: 'Bering Strait', lon: -169, lat: 65.8, from: 10.5, to: 0, kind: 'water', max: 9000 },
