@@ -9,6 +9,7 @@ const sg = (v, n) => { const r = Math.abs(v).toFixed(n); return `${+r === 0 ? ''
 export function futurePanel(P) {
   const { $, FU, Y0, Y1, futAt, seaSince } = P, seen = FU.seen, last = seen.from + seen.t.length - 1, FROM = 1940, W = 330, HT = 210, L = 26, R = 6, T = 10, B = 20;
   const ten = y => { const i = y - seen.from; return seen.t.slice(i - 9, i + 1).reduce((a, b) => a + b, 0) / 10; }, now = ten(last);
+  const antarctica = q => `${sg(seaSince(q, 1, P.path, 'ais'), 1)} to ${sg(seaSince(q, 2, P.path, 'ais'), 1)} m`;
   let tab = 't', year = 2100, hover = null;
   const val = (p, y, i = 0) => tab === 't' ? futAt('t', y, i, p) : seaSince(y, i, p), lim = () => tab === 't' ? [-1, 7.5] : [0, 5];
   const x0 = () => tab === 't' ? FROM : Y0, x = y => L + (y - x0()) / (Y1 - x0()) * (W - L - R), y = v => { const [a, b] = lim(); return HT - B - (Math.min(Math.max(v, a), b) - a) / (b - a) * (HT - T - B); };
@@ -36,17 +37,19 @@ export function futurePanel(P) {
   function mark() { const m = $('fMark'); if (!m) return; const q = Math.max(year, Y0); m.setAttribute('transform', `translate(${x(q).toFixed(1)} 0)`); m.lastChild.setAttribute('cy', y(val(P.path, q)).toFixed(1)); }
   function list() {
     const u = tab === 't' ? 1 : 2, s = v => sg(v, u);
-    $('fList').innerHTML = `<div class="f-head"><span></span><span>2100</span><span>${Y1}</span></div>` + ORDER.map(k => `<button type="button" role="radio" aria-checked="${k === P.path}" data-k="${k}"><i></i><span>${FU.paths[k].name}</span><b>${s(val(k, 2100))}</b><b>${s(val(k, Y1))}</b></button>`).join('');
+    $('fList').className = tab === 't' ? 'three' : ''; $('fList').innerHTML = `<div class="f-head"><span></span>${tab === 't' ? '<span>peak</span>' : ''}<span>2100</span><span>${Y1}</span></div>` + ORDER.map(k => `<button type="button" role="radio" aria-checked="${k === P.path}" data-k="${k}"><i></i><span>${FU.paths[k].name}</span>${tab === 't' ? `<b>${s(peak(k).m)}</b>` : ''}<b>${s(val(k, 2100))}</b><b>${s(val(k, Y1))}</b></button>`).join('');
     $('fList').querySelectorAll('button').forEach(b => { b.onclick = () => { P.setPath(b.dataset.k); all(); $('fList').querySelector(`[data-k=${b.dataset.k}]`).focus({ preventScroll: true }); }; b.onpointerenter = () => { hover = b.dataset.k; chart(); }; b.onpointerleave = () => { hover = null; chart(); }; });
   }
   function read() {                                                   // the numbers of this year
     const q = Math.max(year, Y0 + 1), p = P.path, m = (k, i) => sg(seaSince(q, i, p, k), 2);
-    $('fRead').innerHTML = `<h3>${q}, ${FU.paths[p].name} pathway</h3><p>Warming <b>${sg(futAt('t', q), 1)} °C</b> (${sg(futAt('t', q, 1), 1)} to ${sg(futAt('t', q, 2), 1)})</p><p>Sea level <b>${m('sea')} m</b> since today (${Math.max(seaSince(q, 1), 0).toFixed(1)} to ${seaSince(q, 2).toFixed(1)})</p><dl><dt>Antarctica</dt><dd>${m('ais')}</dd><dt>Greenland</dt><dd>${m('gis')}</dd><dt>Mountain glaciers</dt><dd>${m('gl')}</dd><dt>Warmer, larger ocean</dt><dd>${m('th')}</dd><dt>Water from the land</dt><dd>${m('lw')}</dd></dl><p class="fine">Middle estimates each, so the parts do not add up exactly.</p>`;
+    $('fRead').innerHTML = `<h3>${q}, ${FU.paths[p].name} pathway</h3><p>Warming <b>${sg(futAt('t', q), 1)} °C</b> (${sg(futAt('t', q, 1), 1)} to ${sg(futAt('t', q, 2), 1)}). ${peakText(p)}</p><p>Sea level <b>${m('sea')} m</b> since today (${Math.max(seaSince(q, 1), 0).toFixed(1)} to ${seaSince(q, 2).toFixed(1)})</p><dl><dt>Antarctica<small>models: ${antarctica(q)}</small></dt><dd>${m('ais')}</dd><dt>Greenland</dt><dd>${m('gis')}</dd><dt>Mountain glaciers</dt><dd>${m('gl')}</dd><dt>Warmer, larger ocean</dt><dd>${m('th')}</dd><dt>Water from the land</dt><dd>${m('lw')}</dd></dl><p class="fine">Middle estimates each, so the parts do not add up exactly.</p>${seaSince(q, 2, p, 'ais') > 3 ? '<p class="fine">The highest values for Antarctica come from one ice model, in which tall ice cliffs collapse. Whether they would is disputed.</p>' : ''}`;
   }
+  const peak = p => { let m = -9, at = Y0, over = 0; for (let q = Y0; q <= Y1; q++) { const v = futAt('t', q, 0, p); if (v > m) { m = v; at = q; } if (v > 2) over++; } return { m, at, over }; };
+  const peakText = p => { const { m, at, over } = peak(p), r5 = v => Math.round(v / 5) * 5; return at >= Y1 - 5 ? `Still warming in ${Y1}.` : `Peaks at <b>${sg(m, 1)} °C</b> around ${r5(at)}, ${over ? `with about ${r5(over)} years above 2 °C` : 'staying below 2 °C'}, in the middle estimate.`; };
   const all = () => { chart(); list(); read(); };
   $('fTabs').querySelectorAll('button').forEach((b, i) => { b.onclick = () => { tab = i ? 's' : 't'; $('fTabs').querySelectorAll('button').forEach((c, j) => c.setAttribute('aria-pressed', String(i === j))); all(); }; });
   { let on = false; const at = e => { const r = sv.getBoundingClientRect(), u = (e.clientX - r.left) / r.width * W; P.go(Math.min(Math.max(Math.round(x0() + (u - L) / (W - L - R) * (Y1 - x0())), Y0 + 1), Y1)); };
     sv.addEventListener('pointerdown', e => { on = true; try { sv.setPointerCapture(e.pointerId); } catch (_) { /* gone */ } at(e); }); sv.addEventListener('pointermove', e => { if (on) at(e); }); for (const t of ['pointerup', 'pointercancel']) sv.addEventListener(t, () => { on = false; }); }
   all(); let was = P.path;
-  return { now, draw(ka) { const q = P.yearOf(ka); if (ka >= 0 && year === Y0) return; year = ka < 0 ? q : Y0; if ($('future').hidden) return; if (was !== P.path) { was = P.path; all(); } else { mark(); read(); } }, open() { all(); } };
+  return { now, antarctica, draw(ka) { const q = P.yearOf(ka); if (ka >= 0 && year === Y0) return; year = ka < 0 ? q : Y0; if ($('future').hidden) return; if (was !== P.path) { was = P.path; all(); } else { mark(); read(); } }, open() { all(); } };
 }

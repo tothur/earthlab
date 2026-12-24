@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { PLACES, STAGES, VIEWS, STORIES, PATHS, AFTER } from './story.js?v=202612261200';
-import { futurePanel, warmth } from './future.js?v=202612261200';
+import { PLACES, STAGES, VIEWS, STORIES, PATHS, AFTER } from './story.js?v=202612262000';
+import { futurePanel, warmth } from './future.js?v=202612262000';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
@@ -687,8 +687,9 @@ function setTime(k) {
   $('nSea').textContent = fut ? `+${Math.max(sea, 0).toFixed(sea < 0.995 ? 2 : 1)} m` : sea > -0.5 ? 'as today' : `−${fmt(-sea)} m`; $('nIce').textContent = `${ice.toFixed(fut ? 2 : 1)} M km³`; $('keyTag').textContent = fut ? 'projected' : ka < 0.01 ? 'observed' : 'reconstructed'; $('keyTag').className = 'tag ' + (fut ? 'fut' : ka < 0.01 ? 'obs' : 'mod');  $('cursor').style.setProperty('--y', (fut ? 50 : seaY(ka)) + '%');
   $('stepNote').textContent = fut ? '' : a === b ? (a ? `This is one of the model's own time steps.` : 'Today: observed elevation and coastline.') : `In between the model's steps at ${fmt(a * 1000)} and ${b ? fmt(b * 1000) + ' years ago' : 'today'}: interpolated.`;
   const G = LAND.gmst, q = stepAt(ka), qi = Math.min(Math.floor(q), G.length - 2), dg = mix(G[qi][1], G[qi + 1][1], q - qi); const dw = fut ? futAt('t', yr) : ka < 0.0005 ? panel.now : dg; $('nTemp').textContent = `${dw < -0.05 ? '−' : dw > 0.05 ? '+' : ''}${Math.abs(dw).toFixed(1)} °C`; $('nTemp').parentNode.title = ka < 0.0005 ? 'Against 1850–1900' : 'Against the last two centuries before 1950'; $('mIce').textContent = `${$('nTemp').textContent} worldwide`;
-  panel.draw(ka); drawSites(); if (probe) drawProbe();
+  panel.draw(ka); antNow(); drawSites(); if (probe) drawProbe();
 }
+function antNow() { if (ka < 0 && $('aMid')) { const y = yearOf(ka); $('aMid').textContent = `${seaSince(y, 0, path, 'ais').toFixed(1)} m`; $('aSpan').textContent = panel.antarctica(y).replace(/\+/g, '') + '.'; } }
 function showNow() { const f = ka < 0; U.uShow.value = f ? 0 : showMode; dots.visible = dotsOn && !f; legend(); }
 function setPath(p) { path = p; pref('path', p); stageNow = null; if (probe) probe.g = null; stripes(); if (ka >= 0) goTime(kaOf(2100)); else { loadPath(); setTime(ka); } }
 function setPlaying(v, stop = 0) { playing = v; until = stop; glide = null; $('playIcon').innerHTML = v ? '<path d="M5 3h4v14H5zM11 3h4v14h-4z"/>' : '<path d="M5 3l12 7-12 7z"/>'; $('play').setAttribute('aria-label', v ? 'Pause' : 'Play'); }
@@ -776,7 +777,7 @@ function landText(lon, lat, s) {                                      // vegetat
 }
 function futureText(g, lon, lat, s) {                                 // the chosen pathway at this place
   const y = yearOf(ka), up = seaSince(y), hi = seaSince(y, 2), lo = Math.max(seaSince(y, 1), 0), had = g.ice > 0 && (lat < -60 || inGreen(lon, lat)), low = !had && g.h >= 0 && g.h < 15 && Math.max(g.lev, 0) < 15 && s.is !== 'sea'; let o = '';
-  if (had && s.loss !== undefined) o += `<h3 class="sub">Ice since today</h3><p>${pathIn !== path ? 'The ice of this pathway is still loading.' : s.is !== 'ice' && s.is !== 'shelf' ? `The <b>${m0(g.ice)} m</b> of today are gone.` : Math.abs(s.loss) < 5 ? 'Hardly any change.' : `<b>${m0(Math.abs(s.loss))} m</b> ${s.loss > 0 ? 'thinner' : 'thicker, from more snow'}, of ${m0(g.ice)} m.`}</p>`;
+  if (had && s.loss !== undefined) o += `<h3 class="sub">Ice since today, middle estimate</h3><p>${pathIn !== path ? 'The ice of this pathway is still loading.' : s.is !== 'ice' && s.is !== 'shelf' ? `The <b>${m0(g.ice)} m</b> of today are gone.` : Math.abs(s.loss) < 5 ? 'Hardly any change.' : `<b>${m0(Math.abs(s.loss))} m</b> ${s.loss > 0 ? 'thinner' : 'thicker, from more snow'}, of ${m0(g.ice)} m.`}</p>`;
   o += `<h3 class="sub">Sea level in ${y}</h3><p><b>${up.toFixed(2)} m</b> higher than today worldwide; the models span ${lo.toFixed(1)} to ${hi.toFixed(1)} m.</p>`;
   if (low) o += `<p>This cell averages about <b>${m0(g.h)} m</b> above today’s sea${hi > g.h ? ', within that range' : ''}.</p>`; else if (!had && g.h < 0 && s.is !== 'sea' && g.lev > -0.5) o += '<p>This ground already lies below the sea and is dry behind a barrier.</p>';
   return o + `<h3 class="sub">How this is known</h3><p>Sea level: ${yearOf(ka) > 2100 ? 'ten' : 'thirteen'} emulators run on this CMIP7 pathway (SLEIP). ${had ? `Ice: no CMIP7 maps exist yet. The amount lost is SLEIP’s; where it goes comes from earlier runs (${lat < -60 ? 'ISMIP6, about 40 km' : 'GrISLENS and PISM'}), every 50 years. ${lat < -60 && g.h > 0 ? 'Rock laid bare in the mountains is not shown.' : ''}` : 'Elevation: ETOPO 2022, whole metres in cells of 1 km, so read single places loosely.'}</p><p class="note">Dikes, tides, storms, sinking or rising ground and regional differences of the sea are not included. There is no local climate or vegetation of the future on this map.</p>`;
@@ -858,8 +859,9 @@ function legend() {
   const m = U.uShow.value, o = m === 1 || dots.visible; let h = '';
   if (m === 2) h += '<p>Temperature against the last two centuries before 1950</p><div class="ramp"></div><div class="rampt"><span>−25 °C</span><span>−10</span><span>−3</span><span>0</span><span>+4</span></div><p class="fine">Faint: too small a change to be sure of</p>';
   if (ka < 0 && U.uThin.value) h += '<p>Ice since today, metres</p><div class="ramp loss"></div><div class="rampt loss"><span>+250</span><span>0</span><span>−120</span><span>−400</span><span>−1,200</span></div><p class="fine"><i class="sw" style="background:#1d6ee0"></i>Land below the projected sea</p>';
+  if (ka < 0) h += '<p class="mid">Drawn: the middle estimate. Antarctica adds <b id="aMid"></b> of sea level; models span <span id="aSpan"></span></p>';
   if (o) h += `<ul>${BIO.map(b => `<li><i class="sw" style="background:${b.col}"></i>${b.name}</li>`).join('')}</ul><p class="fine">${m === 1 ? 'Faint: the evidence disagrees. ' : ''}${dots.visible ? 'Dots: what the pollen shows' : ''}</p>`;
-  $('legend').innerHTML = h; $('legend').hidden = !h; headRoom(); document.querySelectorAll('#showSeg button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === showMode)));
+  $('legend').innerHTML = h; antNow(); $('legend').hidden = !h; headRoom(); document.querySelectorAll('#showSeg button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === showMode)));
 }
 function headRoom() { document.documentElement.style.setProperty('--head', Math.round(document.querySelector('.moment').getBoundingClientRect().bottom) + 'px'); }
 new ResizeObserver(headRoom).observe(document.querySelector('.moment'));
