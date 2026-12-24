@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { PLACES, STAGES, VIEWS, STORIES, PATHS, AFTER } from './story.js?v=202612281200';
-import { futurePanel, warmth } from './future.js?v=202612281200';
+import { PLACES, STAGES, VIEWS, STORIES, PATHS, AFTER } from './story.js?v=202612291000';
+import { futurePanel, warmth } from './future.js?v=202612291000';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
@@ -720,11 +720,11 @@ let ready = false, full = false, wanted = null; const waiting = () => wanted !==
 function setTime(k) {
   k = clamp(k, -KF, KTOP); wanted = null; if ((!ready && k !== KMAX) || (k > KMAX && !O.ready)) { wanted = k; if (ready && k > KMAX) { oldFail = false; loadOld(); } k = KMAX; }
   ka = k; if (Math.abs(ka) < 2e-4) ka = 0; const fut = ka < 0, k0 = Math.max(ka, 0); if (fut) loadPath(); useSet(); const E = setOf(ka); U.uL.value = stepAt(k0); U.uKa.value = k0; U.uF.value = pathIn === path ? futLayer(ka) : 0; U.uRise.value = riseAt(ka); U.uAL.value = layerOf(E.alps.ages, ka); U.uAw.value = alpsWeight(ka); U.uNl.value = edgeLayer(E.margins.na, ka); U.uEl.value = edgeLayer(E.margins.eu, ka); U.uSl.value = southLayer(ka); dirty = true;
-  $('time').textContent = dateText(ka); $('clock').textContent = waiting() ? 'Fetching older ages…' : oldFail ? 'Older ages could not be fetched' : calendar(ka); document.body.classList.toggle('fetching', waiting());
+  const aim = waiting() ? wanted : ka; $('time').textContent = dateText(aim); $('clock').textContent = waiting() ? 'Fetching older ages…' : oldFail ? 'Older ages did not load' : calendar(ka); document.body.classList.toggle('fetching', waiting());
   const st = stageAt(ka); if (st.name !== stageNow) { stageNow = st.name; document.body.classList.toggle('future', fut); showNow(); $('stageName').textContent = st.name; $('stageText').textContent = st.text; document.querySelectorAll('.stage').forEach(b => b.classList.toggle('on', b.dataset.k === (fut ? 'future' : st.name))); }
-  const p = X(ka); const c = $('col'); $('time-bar').style.setProperty('--p', p + '%'); c.setAttribute('aria-valuenow', Math.round(p * 10)); c.setAttribute('aria-valuetext', dateText(ka));
+  const p = X(aim); const c = $('col'); $('time-bar').style.setProperty('--p', p + '%'); c.setAttribute('aria-valuenow', Math.round(p * 10)); c.setAttribute('aria-valuetext', dateText(aim));
   const yr = Y0 - Math.min(ka, 0) * 1000, sea = fut ? riseAt(ka) : seriesAt(ka, 'sea'), ice = seriesAt(k0, 'ice') - (fut ? 0.3945 * (seaSince(yr, 0, path, 'gis') + seaSince(yr, 0, path, 'ais')) : 0), q0 = stepAt(ka), a = E.old ? E.times[Math.floor(q0 + 1e-6)] : Math.ceil(ka * 2 - 1e-6) / 2, b = E.old ? E.times[Math.ceil(q0 - 1e-6)] : Math.floor(ka * 2 + 1e-6) / 2;
-  $('nSea').textContent = fut ? `+${Math.max(sea, 0).toFixed(sea < 0.995 ? 2 : 1)} m` : sea > 0.5 ? `about +${fmt(sea)} m` : sea > -0.5 ? 'as today' : `−${fmt(-sea)} m`; $('nIce').textContent = `${ice.toFixed(fut ? 2 : 1)} M km³`; $('keyTag').textContent = fut ? 'projected' : ka < 0.01 ? 'observed' : 'reconstructed'; $('keyTag').className = 'tag ' + (fut ? 'fut' : ka < 0.01 ? 'obs' : 'mod');  $('cursor').style.setProperty('--y', (fut ? 50 : seaY(ka)) + '%');
+  $('nSea').textContent = fut ? `+${Math.max(sea, 0).toFixed(sea < 0.995 ? 2 : 1)} m` : sea > 0.5 ? `+${fmt(sea)} m` : sea > -0.5 ? 'as today' : `−${fmt(-sea)} m`; $('nIce').textContent = `${ice.toFixed(fut ? 2 : 1)} M km³`; $('keyTag').textContent = fut ? 'projected' : ka < 0.01 ? 'observed' : 'reconstructed'; $('keyTag').className = 'tag ' + (fut ? 'fut' : ka < 0.01 ? 'obs' : 'mod');  $('cursor').style.setProperty('--y', (fut ? 50 : seaY(aim)) + '%');
   $('stepNote').textContent = fut ? '' : a === b ? (a ? (E.old ? 'This is one of the steps this age was put together for.' : `This is one of the model's own time steps.`) : 'Today: observed elevation and coastline.') : `In between the steps at ${fmt(a * 1000)} and ${b ? fmt(b * 1000) + ' years ago' : 'today'}: interpolated.`;
   $('nSea').parentNode.title = E.old ? (sea > 0 ? 'Published values for the high point run from about 1 to 9 m' : 'Give or take about 10 m') : ''; const G = E.old ? OLD.gmst : LAND.gmst, q = stepAt(ka), qi = Math.min(Math.floor(q), G.length - 2), dg = mix(G[qi][1], G[qi + 1][1], q - qi); const dw = fut ? futAt('t', yr) : ka < 0.0005 ? panel.now : dg; $('nTemp').textContent = `${dw < -0.05 ? '−' : dw > 0.05 ? '+' : ''}${Math.abs(dw).toFixed(1)} °C`; $('nTemp').parentNode.title = ka < 0.0005 ? 'Against 1850–1900' : 'Against the last two centuries before 1950'; $('mIce').textContent = `${$('nTemp').textContent} worldwide`;
   seaIceKey(); panel.draw(ka); antNow(); drawSites(); if (probe) drawProbe();
@@ -744,7 +744,7 @@ function stepTime(dt) {
   else if (playing) { setTime(ka > 0 ? Math.max(ka - dt * speed * pace(ka), Math.min(until, 0), 0) : ka - dt * 0.02); if (ka <= until + 1e-6) { setTime(until); setPlaying(false); speed = 0.5; } }
 }
 { // the time slider: the sea rising from left to right, with the model's own steps marked along the bottom
-  const col = $('col'), at = e => { const r = col.getBoundingClientRect(); return kAt((e.clientX - r.left) / r.width * 100); };
+  let held = null; const col = $('col'), at = e => { const r = held || col.getBoundingClientRect(); return kAt((e.clientX - r.left) / r.width * 100); };
   let d = 'M0 100'; for (let k = KTOP; k > -0.01; k -= k > KMAX ? 1 : 0.25) d += `L${X(k).toFixed(2)} ${seaY(Math.max(k, 0)).toFixed(2)}`; d += `L${P0 * 100} 100Z`;
   document.querySelectorAll('.sea path').forEach(q => q.setAttribute('d', d));
   STAGES.forEach(s => { const n = document.createElement('button'); n.type = 'button'; n.className = 'stage'; n.dataset.k = s.name; n.title = s.name; n.style.flexGrow = (X(s.to) - X(s.from)) / 100; n.innerHTML = `<span>${s.short}</span>`; n.onclick = () => goTime(s.at ?? s.from); $('stages').append(n); });
@@ -756,8 +756,9 @@ function stepTime(dt) {
   if (OLD) { [115, 130, KTOP].forEach(t => { const m = document.createElement('span'); m.style.left = X(t) + '%'; m.textContent = `${t},000`; if (t !== 115) m.className = 'keep'; $('mticks').append(m); });
     O.times.forEach(t => { if (t === KMAX) return; const m = document.createElement('i'); m.style.left = X(t) + '%'; $('steps').append(m); }); KNOTS.slice(1, -2).forEach(([, p]) => { const m = document.createElement('i'); m.className = 'cut'; m.style.left = p * 100 + '%'; $('steps').append(m); }); }
   let on = false; const tip = $('tip'), showTip = e => { const k = at(e); if (k > KMAX && ready) loadOld(); tip.style.left = X(k) + '%'; tip.textContent = dateText(k); };
-  col.addEventListener('pointerdown', e => { on = true; capture(col, e); setPlaying(false); setTime(at(e)); col.classList.add('drag'); });
-  col.addEventListener('pointermove', e => { if (on) setTime(at(e)); showTip(e); }); for (const t of ['pointerup', 'pointercancel']) col.addEventListener(t, () => { on = false; col.classList.remove('drag'); });
+  col.addEventListener('pointerdown', e => { on = true; held = col.getBoundingClientRect();      // one drag, one scale, whatever moves around it
+    capture(col, e); setPlaying(false); setTime(at(e)); col.classList.add('drag'); });
+  col.addEventListener('pointermove', e => { if (on) setTime(at(e)); showTip(e); }); for (const t of ['pointerup', 'pointercancel']) col.addEventListener(t, () => { on = false; held = null; col.classList.remove('drag'); });
   col.addEventListener('keydown', e => { const d = { ArrowUp: -1, ArrowRight: -1, ArrowDown: 1, ArrowLeft: 1, PageUp: -10, PageDown: 10 }[e.key]; if (d) nudge(d, ka > KMAX || (ka === KMAX && d > 0) ? 1 : 0.1, 5); else if (e.key === 'Home') goTime(KTOP); else if (e.key === 'End') goTime(-KF); else return; e.preventDefault(); e.stopPropagation(); });
 }
 
