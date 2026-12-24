@@ -11,7 +11,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&display=swap">
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
-<link rel="modulepreload" href="story.js?v=202612251800">
+<link rel="modulepreload" href="story.js?v=202612261200">
+<link rel="modulepreload" href="future.js?v=202612261200">
 <style>
 /* Layout: the Earth fills the screen; panes of glass float over it.  The moment top-left, tools top-right, one panel at a
    time below them, and time itself along the bottom: the slider is a chart of the sea rising toward today.
@@ -89,7 +90,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .col:hover .cursor::after, .col.drag .cursor::after { transform: scale(1.18); }
 .tip { position: absolute; bottom: calc(100% + 34px); transform: translateX(-50%); padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .94); color: #0b1420; font-size: 12.5px; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; }
 @media (hover: hover) { .col:hover:not(.drag) .tip { opacity: 1; } }
-.mticks { position: relative; height: 18px; margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--ink-3); } .mticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; } .mticks span:first-child { transform: none; } .mticks span:last-child { transform: translateX(-100%); color: var(--ink); }
+.mticks { position: relative; height: 18px; margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--ink-3); } .mticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; } .mticks span:nth-last-child(1) { transform: none; } .mticks span:nth-child(3) { transform: translateX(-100%); } .mticks span:nth-child(4) { color: var(--ink); }
 
 /* ---- panels ---- */
 .panel { right: var(--gap); top: calc(var(--gap) + 62px + env(safe-area-inset-top, 0px)); width: min(372px, calc(100% - 2 * var(--gap))); max-height: calc(100% - var(--bar) - 92px); display: flex; flex-direction: column; animation: in .28s var(--ease); z-index: 4; }
@@ -106,7 +107,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .layer { padding: 11px 0; border-top: 1px solid var(--line); } .layer:first-of-type { border-top: 0; padding-top: 2px; }
 .layer > :first-child { width: 100%; display: flex; align-items: center; gap: 9px; text-align: left; font-weight: 600; min-height: 26px; } .layer p { margin-top: 3px; font-size: 13px; line-height: 1.45; }
 .tag { padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; background: color-mix(in srgb, var(--t) 20%, transparent); color: color-mix(in srgb, var(--t) 55%, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t) 45%, transparent); }
-.tag.mod { --t: #ffc65c; } .tag.obs { --t: #74dc8c; } .tag.map { --t: #74c6ff; } .tag.no { --t: #ff9a86; }
+.tag.mod { --t: #ffc65c; } .tag.obs { --t: #74dc8c; } .tag.map { --t: #74c6ff; } .tag.fut { --t: #d9a2ff; } .tag.no { --t: #ff9a86; }
 .key { display: inline-flex; gap: 5px; } .key .tag { font-size: 12px; }
 .switch { position: relative; width: 42px; height: 26px; margin-left: auto; flex: none; border-radius: 999px; background: rgba(255, 255, 255, .20); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .25); transition: background .2s; } .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); transition: transform .24s var(--ease); }
 [aria-pressed="true"] > .switch { background: #3f9ce0; } [aria-pressed="true"] > .switch::after { transform: translateX(16px); }
@@ -120,6 +121,22 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }
 #legend { margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.4; color: var(--ink-2); } #legend ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; } #legend li { display: flex; align-items: baseline; } #legend .sw { flex: none; } #legend .fine { color: var(--ink-3); margin-top: 5px; }
 .ramp { height: 9px; border-radius: 9px; margin: 6px 0 3px; background: linear-gradient(90deg, #653f9b, #5995ce 25%, #acd3e6 50%, #eeeee9 75%, #e77c45); } .rampt { display: flex; justify-content: space-between; color: var(--ink-3); font-size: 12px; }
+
+/* ---- pathways ---- */
+.ramp.loss { background: linear-gradient(90deg, #6b94cd, #cde0ef 24%, #ecebe6 25%, #fbd7a4 32%, #f0a263 50%, #cb4a59 75%, #7a2b60); } .rampt.loss { margin-bottom: 3px; }
+body:not(.future) #pathBtn, .future #more, .future #showSeg, .future .past { display: none; } body:not(.future) .ahead-only { display: none; }
+.f-now { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .f-now b { font-size: 27px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; } .f-now span { font-size: 12.5px; line-height: 1.4; color: var(--ink-2); }
+.seg.two { grid-template-columns: 1fr 1fr; margin-bottom: 10px; }
+#fChart { display: block; width: 100%; height: auto; touch-action: none; cursor: ew-resize; font: 10.5px var(--f-ui); -webkit-user-select: none; user-select: none; overflow: visible; --c: #ffa15c; } #fChart.rise { --c: #6cc0f5; }
+#fChart text { fill: var(--ink-3); } #fChart text.ink { fill: var(--ink); font-weight: 500; } #fChart path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+#fChart .grid { stroke: rgba(255, 255, 255, .11); } #fChart .paris { fill: rgba(116, 220, 140, .17); } #fChart .ahead { fill: rgba(0, 0, 0, .20); } #fChart .yearly { stroke: rgba(255, 255, 255, .42); stroke-width: 1; } #fChart .ten { stroke: #fff; stroke-width: 2; }
+#fChart .other { stroke: rgba(255, 255, 255, .36); stroke-width: 1.3; } #fChart .other.lit { stroke: #fff; stroke-width: 2; } #fChart .mine { stroke: var(--c); stroke-width: 2.6; } #fChart .span { fill: var(--c); opacity: .17; }
+#fChart .mark { stroke: rgba(255, 255, 255, .6); } #fChart .dot { fill: var(--c); stroke: #142033; stroke-width: 2; } #fChart .cross { fill: #142033; stroke: var(--c); stroke-width: 2; }
+#fNote { font-size: 12px; line-height: 1.4; color: var(--ink-3); margin: 8px 0 0; }
+.f-head, #fList button { display: grid; grid-template-columns: 16px 1fr 58px 58px; align-items: center; gap: 8px; width: calc(100% + 16px); margin-inline: -8px; padding: 0 8px; text-align: left; } .f-head { font-size: 12px; color: var(--ink-3); grid-template-columns: 1fr 58px 58px; } .f-head span + span, #fList b { text-align: right; font-weight: 500; }
+#fList button { min-height: 38px; border-radius: 11px; color: var(--ink-2); } #fList button:hover { background: var(--hover); } #fList i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px rgba(255, 255, 255, .5); } #fList [aria-checked="true"] { color: var(--ink); background: var(--hover); font-weight: 600; } #fList [aria-checked="true"] i { box-shadow: inset 0 0 0 4.5px #fff; }
+#fRead { margin-top: 12px; padding-top: 2px; border-top: 1px solid var(--line); } #fRead p + p { margin-top: 2px; } #fRead .fine { font-size: 12px; color: var(--ink-3); margin: -4px 0 10px; } #fRead b { color: var(--ink); font-weight: 600; } #fRead dl { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; margin: 6px 0 10px; padding-left: 12px; border-left: 2px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.ahead { position: absolute; top: 0; bottom: 0; right: 0; border-radius: 0 8px 8px 0; opacity: .80; pointer-events: none; border-left: 2px solid #142033; }
 
 /* ---- names on the map ---- */
 .label { position: fixed; left: 0; top: 0; z-index: 1; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity .3s; font-size: 12.5px; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 6px rgba(0, 0, 0, .85), 0 0 14px rgba(0, 0, 0, .6); }
@@ -159,11 +176,13 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
   <div class="moment-foot">
     <button class="more" id="more" type="button" aria-expanded="false" aria-controls="stageText">About this moment<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
     <button class="key" id="keyBtn" type="button" title="What is modelled, and what observed"><span class="tag mod" id="keyTag">reconstructed</span></button>
+    <button class="more" id="pathBtn" type="button">Choose a pathway<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button>
   </div>
   <div id="legend" hidden></div>
 </header>
 
 <nav class="tools glass" aria-label="Panels">
+  <button id="futureBtn" type="button" aria-expanded="false" aria-controls="future" title="Future"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17.5 9 14l3-2.500M12 11.500 20.500 4M12 11.500l8.500-.5M12 11.500l8.500 6"/></svg><span class="lbl">Future</span></button>
   <button id="placesBtn" type="button" aria-expanded="false" aria-controls="places" title="Explore"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.7"/><path d="m15.4 8.6-2 4.8-4.8 2 2-4.8z"/></svg><span class="lbl">Explore</span></button>
   <button id="layersBtn" type="button" aria-expanded="false" aria-controls="layers" title="Layers"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 8.5 4.4L12 12.8 3.5 8.4zM3.8 12.4l8.2 4.2 8.2-4.2M3.8 16l8.2 4.2 8.2-4.2"/></svg><span class="lbl">Layers</span></button>
   <button id="aboutBtn" type="button" aria-expanded="false" aria-controls="about" title="About"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.7"/><path d="M12 11.2v5M12 7.9h.01"/></svg><span class="lbl">About</span></button>
@@ -184,14 +203,28 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
   <div class="figs"><div><b id="nSea"></b><span>sea level</span></div><div><b id="nTemp"></b><span><span class="long">global </span>temperature</span></div><div><b id="nIce"></b><span>ice<span class="long"> on land</span></span></div></div>
   <div class="track">
     <div class="stages" id="stages"></div>
-    <div class="col" id="col" role="slider" tabindex="0" aria-label="Time, from 21,000 years ago to today" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0">
+    <div class="col" id="col" role="slider" tabindex="0" aria-label="Time, from 21,000 years ago to the year 2300" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0">
       <svg class="sea dim" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path fill="#7fc4f0"/></svg>
       <svg class="sea lit" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9adcff"/><stop offset="1" stop-color="#2b7fc4" stop-opacity=".75"/></linearGradient></defs><path fill="url(#sg)"/></svg>
-      <div class="steps" id="steps"></div><div class="cursor" id="cursor"></div><div class="tip" id="tip"></div>
+      <div class="ahead" id="ahead"></div><div class="steps" id="steps"></div><div class="cursor" id="cursor"></div><div class="tip" id="tip"></div>
     </div>
     <div class="mticks" id="mticks" aria-hidden="true"></div>
   </div>
 </section>
+
+<aside class="panel glass" id="future" hidden aria-label="Pathways to 2300">
+  <div class="p-head"><h2>Pathways to 2300</h2><button class="x" type="button" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
+  <div class="p-body">
+    <div class="f-now" id="fNow"></div>
+    <div class="seg two" id="fTabs" role="group" aria-label="What the chart shows"><button type="button" aria-pressed="true">Warming, °C</button><button type="button" aria-pressed="false">Sea level, m</button></div>
+    <svg id="fChart" viewBox="0 0 330 210" role="img" aria-label="Warming or sea level to the year 2300 on seven pathways; the list below gives the numbers"></svg>
+    <div id="fList" role="radiogroup" aria-label="Pathway"></div>
+    <p id="fNote"></p>
+    <div id="fRead"></div>
+    <div class="layer"><button id="tThin" type="button" aria-pressed="true">Colour what changes <span class="tag fut">projected</span><i class="switch" aria-hidden="true"></i></button><p>Ice that thins or thickens, and land that ends up below the projected sea. Off: as it would look.</p></div>
+    <p><button class="more" id="futBtn" type="button">How this is made, and its limits</button></p>
+  </div>
+</aside>
 
 <aside class="panel glass" id="places" hidden aria-label="Explore">
   <div class="p-head"><h2>Explore</h2><button class="x" type="button" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
@@ -202,6 +235,7 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
   <div class="p-head"><h2>Layers</h2><button class="x" type="button" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
   <div class="p-body">
     <div class="seg" id="showSeg" role="group" aria-label="What the map shows"><button type="button">As it looked</button><button type="button">Vegetation</button><button type="button">Temperature</button></div>
+    <p class="ahead-only" style="margin-bottom:12px">For the future there is only ice and sea level. Land keeps today’s colours.</p>
     <div class="layer"><button id="tVeg" type="button" aria-pressed="true">Land in the colours of its time <span class="tag mod">reconstructed</span><i class="switch" aria-hidden="true"></i></button><p>Starts from today’s natural vegetation and changes it where models or pollen say it was different, in cells of about 110 km. The colours are those that vegetation has from space in July today; the fine detail is today’s satellite picture. Off: today’s colours.</p></div>
     <div class="layer"><button id="tDots" type="button" aria-pressed="false">Pollen sites <span class="tag obs">evidence</span><i class="switch" aria-hidden="true"></i></button><p>3,455 lakes, bogs and other sites, coloured by the vegetation in their pollen, every 500 years. Tap one for its story.</p></div>
     <div class="layer"><div>Temperature <span class="tag mod">reconstructed</span></div><p>Yearly average near the ground, from proxies and a climate model combined (LGMR). Over the ice sheets it includes the cold of their height.</p></div>
@@ -220,9 +254,9 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
 <aside class="panel glass" id="about" hidden aria-label="About and sources">
   <div class="p-head"><h2>About EarthLab</h2><button class="x" type="button" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
   <div class="p-body">
-    <p>The Earth’s ice, coastlines, vegetation and climate from 21,000 years ago to today. These are the first two parts of a planned atlas; people and the future are not in it yet.</p>
+    <p>The Earth’s ice, coastlines, vegetation and climate from 21,000 years ago to today, and its ice and sea level on seven possible pathways to 2300. People, their cities and fields are not in it yet.</p>
     <h3>Moving around</h3>
-    <dl class="keys"><dt>Drag</dt><dd>move the map</dd><dt>Scroll, pinch</dt><dd>zoom</dd><dt>Right-drag, Shift-drag</dt><dd>turn and, close up, tilt</dd><dt>Click, tap</dt><dd>this place through time</dd><dt>P or Space</dt><dd>play or pause</dd><dt>[ and ]</dt><dd>a thousand years back or on</dd><dt>W A S D, Z X</dt><dd>move, zoom</dd><dt>Q E, R F</dt><dd>turn, tilt</dd></dl>
+    <dl class="keys"><dt>Drag</dt><dd>move the map</dd><dt>Scroll, pinch</dt><dd>zoom</dd><dt>Right-drag, Shift-drag</dt><dd>turn and, close up, tilt</dd><dt>Click, tap</dt><dd>this place through time</dd><dt>P or Space</dt><dd>play or pause</dd><dt>[ and ]</dt><dd>a thousand years back or on; 50 in the future</dd><dt>W A S D, Z X</dt><dd>move, zoom</dd><dt>Q E, R F</dt><dd>turn, tilt</dd></dl>
     <h3>How it is made</h3>
     <p>Two models, ICE-NADI-1 for North America and ICE-7G for the rest of the world outside Antarctica, give the thickness of the ice, and how far the ground stood above or below the sea of the time, on a one-degree grid every 500 years. That change is added to today’s elevation at 1 km, and wherever the result is below zero and the ocean can reach it, there is sea. Between two steps everything is interpolated, and ice margins move rather than fade.</p>
     <p>Antarctica today is a satellite picture, sharp to 240 m, and its ice thickness is measured. For the past, a finer ice model (PISM) says how much the ice thickened or thinned, corrected near dated rocks and ice cores. In West Antarctica, on the Peninsula and in the Ross and Weddell Seas, maps drawn from the sea floor (RAISED) say where the ice rested on the ground. The rest of East Antarctica follows the model. The thin blue line is where the ice comes afloat. Rock is hidden once the ice stood more than about 150 m higher.</p>
@@ -230,8 +264,18 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
     <p>Low ground behind a barrier, such as the Caspian or the Dead Sea, stays dry. Large basins of today’s sea that were cut off, such as the Black Sea, are drawn as lakes filled to their outlet; the true level of these lakes is debated. Shallower ones, such as the lake in the Gulf of Carpentaria, are left dry.</p>
     <p>The vegetation starts from a map of today’s natural vegetation, without farms and towns. Models may only change it: the global model run of Beyer and others, and, near the cells they are published for, six runs collected by Li and others. In North Africa a separate model run with a green Sahara takes their place. Then each pollen site pulls the map around it, within some 300 km and at similar heights, towards what its pollen shows.</p>
     <p>That Saharan run begins 10,000 years ago. Before it, the greening is an estimate: it is faded in from 15,000 years ago, set back during the Younger Dryas, and complete by 11,000, following published dates for the African Humid Period.</p>
+    <h3 id="futAbout">The future</h3>
+    <p>The seven pathways are those of CMIP7, the current round of climate modelling. They are stories about emissions, not forecasts, and none is marked as the likely one. After 2100 they follow simple rules.</p>
+    <p>Warming is computed for each pathway with the climate emulator MAGICC, 600 runs each. Sea level comes from the SLEIP project: thirteen emulators driven by that warming, ten of which go beyond 2100. The map uses the mean of their medians.</p>
+    <p>There are no CMIP7 maps of the ice sheets yet. How much ice is lost follows SLEIP; where it is lost comes from older simulations, at the stage where they have lost the same amount. For Antarctica these are the ISMIP6 runs to 2300, their median shifted by part of their spread until the loss fits. For Greenland it is one run to 2203 (GrISLENS), continued along the difference between two later states of another model (PISM).</p>
+    <p>An ice shelf that loses more than half of its ice in those maps is taken away whole; one that loses less stays whole. When exactly a shelf breaks up is not known.</p>
     <h3>How far to trust it</h3>
-    <ul><li id="vegTest"></li>
+    <ul><li>Antarctica is the great unknown of the future. The map draws the middle estimate only. On the High pathway the models span <span id="spanH"></span> of sea level rise by 2300, and single ones go further.</li>
+    <li>On several pathways the Antarctic runs behind the maps lose hardly any ice in their median. The amounts drawn come from SLEIP, so the pattern there is the part to trust least.</li>
+    <li>Flooded means lower than the projected sea, on ground known to the metre and averaged over 1 km. Dikes, tides, storms, sinking ground and regional differences of the sea are left out. Near Greenland and Antarctica the sea would in fact rise less, or fall.</li>
+    <li>Mountain glaciers and Greenland’s separate ice caps count in the sea level, but do not shrink on the map. Neither does bare rock appear in Antarctica’s mountains. Vegetation stays as today.</li>
+    <li>The warming data are published but not yet reviewed, and the sea level study is a preprint. Other emulators give slightly different warming for the same pathways, by some 0.1 to 0.2 °C in 2100.</li>
+    <li id="vegTest"></li>
     <li>Pollen travels, and trees make more of it than grass does, so pollen tends to overstate forest. Even today it disagrees with the map of natural vegetation at about a fifth of the sites.</li>
     <li>The Saharan run is too dry in the east, around Egypt and Sudan; pollen sites there correct it only nearby. It ends the green Sahara fairly quickly, about 6,000 years ago. A study from 2026 finds a more gradual end in the pollen.</li>
     <li>At the glacial maximum the global model turns much of the Amazon and Congo forest into open woodland. Almost no pollen sites can check that: one in the lowland Amazon, two in the African forest.</li>
@@ -250,6 +294,8 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
     <h3>Not shown</h3>
     <p>Sea ice; lakes dammed by the ice; the lakes of the green Sahara; farming and cities; seasons, clouds and night. The drowned shelves are given the vegetation and colour of the nearest land.</p>
     <h3>Sources</h3>
+    <p>Pathways: <a href="https://gmd.copernicus.org/articles/19/2627/2026/">van Vuuren and others</a> (2026) Geosci. Model Dev. 19, 2627. Warming: <a href="https://zenodo.org/records/23875147">MAGICC 7.6 runs</a> of the CMIP7 pathways, CC BY 4.0. Measured temperature: <a href="https://www.metoffice.gov.uk/hadobs/hadcrut5/">HadCRUT.5.1.0.0</a>, British Crown Copyright, Met Office, Open Government Licence v3.</p>
+    <p>Future sea level: <a href="https://zenodo.org/records/25379256">SLEIP</a>, CC BY 4.0, and its <a href="https://egusphere.copernicus.org/preprints/2026/egusphere-2026-3874/">preprint</a>. Antarctica: <a href="https://zenodo.org/records/24238754">Lin and others</a>, CC BY 4.0, from the ISMIP6 runs to 2300 (Seroussi and others 2024). Greenland: <a href="https://arcticdata.io/data/10.18739/A2VX0651F/">GrISLENS</a>, <a href="https://tc.copernicus.org/articles/19/3749/2025/">Verjans and others</a> (2025) The Cryosphere 19, 3749; <a href="https://doi.org/10.18739/A2F76668X">PISM runs</a>, Aschwanden and others (2019) Science Advances 5. All put on new grids and combined here.</p>
     <p>Ice sheets and sea level: ICE-7G_NA (VM7), W. R. Peltier, University of Toronto; Roy and Peltier (2015) Geophys. J. Int. 201, (2017) 210, (2018) Quat. Sci. Rev. 183.</p>
     <p>North America: <a href="https://zenodo.org/records/24204118">ICE-NADI-1</a>, Lucas, Kodama, Pico, Stoker, Lesnek and Dalton (2026), preprint, EGUsphere 2026-4374, CC BY 4.0, averaged to one degree and joined to ICE-7G.</p>
     <p>Antarctica, picture: <a href="https://lima.usgs.gov/">Landsat Image Mosaic of Antarctica</a>, USGS, NASA, British Antarctic Survey and NSF, public domain. Ice: <a href="https://doi.org/10.1594/PANGAEA.909728">PISM ensemble</a>, best-fit run, Albrecht, Winkelmann and Levermann (2020) The Cryosphere 14, 633–656, CC BY 4.0. Grounding lines and thickness: traced from Fig. 2 of the <a href="https://doi.org/10.1016/j.quascirev.2014.06.025">RAISED Consortium</a>, Bentley and others (2014) Quat. Sci. Rev. 100, 1–9, CC BY 3.0; changed from the original.</p>
@@ -266,7 +312,7 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
 <aside class="panel probe glass" id="probe" hidden aria-live="polite"><div class="p-head"><h2>This place through time</h2><button class="x" type="button" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div><div class="p-body" id="probeBody"></div></aside>
 
 <p id="slow">Still loading. The connection seems slow.</p>
-<script>window.__meta = fetch('data/meta.json', { cache: 'no-cache' }).then(r => r.json()); addEventListener('unhandledrejection', () => { if (!document.body.classList.contains('on')) { const p = document.getElementById('slow'); p.style.animation = 'none'; p.textContent = 'The globe could not load. Please check the connection and reload.'; } });</script>
-<script type="module" src="viewer.js?v=202612251800"></script>
+<script>window.__meta = fetch('data/meta.json', { cache: 'no-cache' }).then(r => r.json()); window.__fut = fetch('data/future.json', { cache: 'no-cache' }).then(r => r.json()); addEventListener('unhandledrejection', () => { if (!document.body.classList.contains('on')) { const p = document.getElementById('slow'); p.style.animation = 'none'; p.textContent = 'The globe could not load. Please check the connection and reload.'; } });</script>
+<script type="module" src="viewer.js?v=202612261200"></script>
 </body>
 </html>

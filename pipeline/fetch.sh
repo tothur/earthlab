@@ -1,7 +1,7 @@
 #!/bin/bash
-# Download the raw inputs (~5.7 GB) into earthlab/raw. Resumes partial files; safe to run again.
+# Download the raw inputs (~5.8 GB) into earthlab/raw. Resumes partial files; safe to run again.
 cd "$(dirname "$0")/../raw" || exit 1
-mkdir -p ice7g etopo bluemarble alps glacimontis nadi dated icenadi beyer lgmr pollen sahara pism lima
+mkdir -p ice7g etopo bluemarble alps glacimontis nadi dated icenadi beyer lgmr pollen sahara pism lima sleip magicc ais2300 gris hadcrut
 Z=https://zenodo.org/api/records
 N=https://www.ngdc.noaa.gov/thredds/fileServer/global/ETOPO2022/30s
 P=https://www.atmosp.physics.utoronto.ca/~peltier
@@ -28,4 +28,11 @@ get $L/LGMR_SAT_climo.nc lgmr/sat.nc 13300222 & m=$!; get $L/LGMR_GMST_climo.nc 
 get $Z/25425537/files/xokm.fracPFTs_mm_srf.monthly.nc/content sahara/pft.nc 816972894 & s=$!
 ( get https://lima.usgs.gov/jp2_100pct.zip lima/jp2_100pct.zip 201616091 && unzip -qo lima/jp2_100pct.zip -d lima/jp2_100pct ) & t=$!
 ( [ "$(stat -f%z pism/best6165.nc 2>/dev/null || stat -c%s pism/best6165.nc 2>/dev/null)" = 235934220 ] || python3 -I ../pipeline/zipget.py https://hs.pangaea.de/model/PISM/Albrecht-etal_2019/parameter-ensemble/Part2_pism_paleo_ensemble_v2.zip datapub/model_data/pism1.0_paleo06_6165/extra_paleo_more.nc pism/best6165.nc ) & u=$!
-r=0; for p in $a $b $c $d $e $g $h $i $j $k $l $m $n $o $q $s $t $u; do wait $p || r=1; done; exit $r
+get $Z/25379256/files/SLEIP_GMSLR_CMIP7_ScenarioMIP.csv/content sleip/cmip7.csv 13175746 & v=$!
+get $Z/23875147/files/magicc-v7-6-0a3_cmip7-scenariomip_assessed-gsat_1750-2500.csv.gz/content magicc/gsat.csv.gz 11793907 & w=$!
+get $Z/24238754/files/ice_thickness_stats_multi_scenarios.nc/content ais2300/thick.nc 25143533 & x=$!
+curl -fsS -o hadcrut/annual.csv https://www.metoffice.gov.uk/hadobs/hadcrut5/data/HadCRUT.5.1.0.0/analysis/diagnostics/HadCRUT.5.1.0.0.analysis.summary_series.global.annual.csv & y=$!      # grows every year: no fixed size
+# Greenland: single years out of large files, read in parts (needs numpy and h5py)
+PY=${PY:-../../chicxulub/.venv/bin/python}; pism() { u=urn:uuid:$2; $PY -I ../pipeline/grisget.py gris pism $1 $u $(curl -s "https://cn.dataone.org/cn/v2/query/solr/?q=id:%22$u%22&fl=size&wt=json" | grep -o '"size":[0-9]*' | cut -d: -f2); }
+( [ -s gris/gl.npz ] || $PY -I ../pipeline/grisget.py gris gl detrun_ctrltransgrisv2_pc1_id1.nc 2018 2060 2100 2150 2204; [ -s gris/pism26.npz ] || pism 26 fb7434d1-dd6f-4c4e-8164-b7a4831d95f2; [ -s gris/pism45.npz ] || pism 45 d66123da-871f-4072-b859-8d8796b30a3f ) & z=$!
+r=0; for p in $v $w $x $y $z $a $b $c $d $e $g $h $i $j $k $l $m $n $o $q $s $t $u; do wait $p || r=1; done; exit $r

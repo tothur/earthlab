@@ -1,16 +1,16 @@
 # EarthLab
 
-The Earth's ice, coastlines, vegetation and climate from 21,000 years ago to today, on a globe that zooms to 1 km (Antarctica: a 240 m picture).
-Stages 1 and 2 of a planned atlas (then: people, the future, the Carpathian Basin).
+The Earth's ice, coastlines, vegetation and climate from 21,000 years ago to today, and its ice and sea level on the seven CMIP7 pathways to 2300, on a globe that zooms to 1 km (Antarctica: a 240 m picture).
+Stages 1, 2 and 4 of a planned atlas (still to come: people, the Carpathian Basin).
 
 Test version: https://tothur.github.io/earthlab/ (not listed in search engines while the terms of ICE-7G are unclear, see below)
 
 Run locally: `python3 -m http.server 8770 --directory earthlab`, then http://localhost:8770 (`?debug` adds `window.__dbg`).
 
-- `index.html`, `viewer.js`, `story.js`: the viewer (three.js 0.160 from a CDN). `story.js` holds stages, names, views and stories.
+- `index.html`, `viewer.js`, `future.js`, `story.js`: the viewer (three.js 0.160 from a CDN). `future.js` is the panel with the pathways. `story.js` holds stages, names, views and stories.
 - `data/`: what the viewer loads. `raw/`: inputs and working grids, not for publishing.
-- `pipeline/fetch.sh` downloads the inputs (5.7 GB), `pipeline/build.sh` builds `data/`; every script explains its method at the top.
-- `tests/test_flood.py` checks the flood fill; `pipeline/check.py` compares land bridges and areas with published values.
+- `pipeline/fetch.sh` downloads the inputs (5.8 GB), `pipeline/build.sh` builds `data/`; every script explains its method at the top.
+- `tests/test_flood.py` checks the flood fill; `tests/test_future.py` adds up the ice in the published future files and compares it with the CMIP7 numbers; `pipeline/check.py` compares land bridges and areas with published values.
 
 ## How it works
 Every pixel combines a fixed 1 km tile (ground, the level at which the ocean gets in, today's ice, colour) with three moving
@@ -30,6 +30,13 @@ Antarctica (south of 60 S) has its own fields on a polar plane: `pipeline/raised
 share one array texture (`lima`), because a tablet guarantees only 16 textures to a shader and all 16 are now in use. `southAt` in JavaScript mirrors the shader.
 PISM alone misses the dated thicknesses by 160 to 350 m on average; `south.py` prints this, and the misfit after the correction.
 
+The future (`pipeline/future.py`): the clock `ka` runs below zero, a thousandth for a year. No CMIP7 maps of the ice exist yet, so the amounts are CMIP7's
+(MAGICC warming, SLEIP sea level, the mean of the emulators' medians) and the shapes come from older ice-sheet runs at the stage with the same loss. Ice lost
+since today sits in extra layers of the array that holds Antarctica's surface (`tSs`), Greenland and Antarctica in turn, because no texture slot is free; only the chosen pathway is
+loaded. `lossAt` in JavaScript mirrors `futAt` in the shader. Elevations are whole metres, so while the sea climbs through a metre its cells fill by degrees.
+Traps in the inputs: the thickness maps of Lin et al. are 85 x 1026 cells of a Gaussian grid, northernmost row first; some SLEIP emulators give every tenth
+year only and three end in 2100, so each is interpolated before averaging.
+
 ## Data and licences
 | Input | Use | Terms |
 |---|---|---|
@@ -46,12 +53,18 @@ PISM alone misses the dated thicknesses by 160 to 350 m on average; `south.py` p
 | Li, Dallmeyer & Herzschuh 2026, [Zenodo 24688429](https://zenodo.org/records/24688429) | pollen sites (LegacyPollen 2.0), six model runs, natural vegetation of today | CC BY 4.0 |
 | Ellsworth et al. 2026, [Zenodo 25425537](https://zenodo.org/records/25425537): HadCM3 run of Hopcroft & Valdes 2022 | green Sahara | CC BY 4.0 |
 | LGMR, Osman et al. 2021, [NOAA 33112](https://www.ncei.noaa.gov/access/paleo-search/study/33112) | temperature and its spread | public domain according to data.gov; cite the paper |
+| SLEIP phase 1, CMIP7 pathways, [Zenodo 25379256](https://zenodo.org/records/25379256) | future sea level and its parts | CC BY 4.0; the paper is a preprint |
+| MAGICC 7.6 runs of the CMIP7 pathways, [Zenodo 23875147](https://zenodo.org/records/23875147) | future warming | CC BY 4.0; not reviewed |
+| Lin et al., ISMIP6-2300 statistics, [Zenodo 24238754](https://zenodo.org/records/24238754) | where Antarctica thins | CC BY 4.0 |
+| GrISLENS, Verjans et al. 2025, [Arctic Data Center](https://arcticdata.io/data/10.18739/A2VX0651F/) | where Greenland thins, to 2203 | see the record; cite the paper |
+| PISM Greenland, Aschwanden et al. 2019, [Arctic Data Center](https://doi.org/10.18739/A2F76668X) | where Greenland thins, further on | see the record; cite the paper |
+| HadCRUT.5.1.0.0, Met Office | measured warming | Open Government Licence v3 |
 | ETOPO 2022, NOAA NCEI | elevation | US government data |
 | Blue Marble Next Generation, NASA | land colour | NASA imagery, credit requested |
 | Yale Bright Star Catalogue; NASA SVS Deep Star Maps 2020 | sky | as in the Chicxulub viewer |
 
 ## Known limits
-See "About" in the viewer. The edges of the North American and Eurasian ice sheets are mapped (`pipeline/margins.py`), but thickness, ground and sea
+See "About" in the viewer. The future: middle estimates only, Antarctica the great unknown (High pathway, 2300: 1.3 to 12.7 m of sea level rise); mountain glaciers do not shrink on the map; flooding ignores dikes, tides, storms and regional differences. The edges of the North American and Eurasian ice sheets are mapped (`pipeline/margins.py`), but thickness, ground and sea
 stay those of the models, ICE-NADI-1 in North America (shifted to the sea level of ICE-7G) and ICE-7G elsewhere; Greenland, Iceland and Patagonia keep its rounded edges. Antarctica: Weddell Sea scenario B of the RAISED maps (the large ice sheet), a straight line across the gap in the middle Ross Sea at 15 and 10 ka, only today's ice shelves, East Antarctica after the model. The figures for sea level and ice volume stay those of ICE-7G. The Alpine icefield is a simulation (Seguinot et al. 2018, CC BY 4.0) whose edge differs from the mapped one;
 the other mountain glaciers are mapped maximum extents (GLACIMONTIS, CC BY 4.0) of different ages, without a retreat. No sea ice,
 no ice-dammed lakes, no erosion or sediment. Vegetation: only 52 to 65 % of hidden pollen sites are right between 16 and 12 ka (51 to 59 % if nothing

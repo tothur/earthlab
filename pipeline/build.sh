@@ -11,5 +11,5 @@ $PY pipeline/margins.py; $PY pipeline/alps.py; $PY pipeline/glaciers.py
 $PY -W ignore pipeline/south.py; $PY -I -c 'import sys; from PIL import Image; import numpy as np; Image.MAX_IMAGE_PIXELS = None; np.save("raw/work/lima.npy", np.asarray(Image.open(sys.argv[1]).convert("RGB")))' raw/lima/jp2_100pct/*.jp2; $PY pipeline/lima.py
 for k in sites natural sahara; do $PY -W ignore pipeline/evidence.py $k & done; wait
 $PY -W ignore pipeline/vegetation.py
-$PY pipeline/first.py
-$PY pipeline/check.py
+$PY pipeline/first.py & a=$!; $PY pipeline/future.py & b=$!; wait $a; wait $b
+$PY pipeline/check.py; $PY tests/test_future.py

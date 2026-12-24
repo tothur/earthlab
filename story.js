@@ -76,3 +76,15 @@ export const VIEWS = [
   { name: 'Patagonia', lon: -69, lat: -47.5, km: 3800 },
   { name: 'Greenland', lon: -41, lat: 71.5, km: 5200 },
 ];
+
+// The seven CMIP7 pathways (ScenarioMIP; van Vuuren et al. 2026), in a sentence or two each.
+export const PATHS = {
+  H: 'Emissions keep growing through most of this century, in a world that burns a lot of coal, oil and gas.',
+  HL: 'Emissions first rise as on the High pathway, then fall steeply in the second half of the century until more carbon dioxide is removed than emitted.',
+  M: 'The world carries on roughly with the climate policies it has now.',
+  ML: 'Action comes late and grows slowly; emissions fall to about zero around the end of the century.',
+  L: 'Emissions fall soon and steadily, with the aim of keeping warming likely below 2 °C.',
+  VL: 'Emissions are cut as fast as is still thought possible. Warming passes 1.5 °C for a while and comes back down.',
+  LN: 'Emissions fall a little later than on the Very Low pathway, then far more carbon dioxide is removed than emitted, and the Earth cools again.',
+};
+export const AFTER = 'These are “what if” stories, not forecasts. The map shows the middle estimate: warmer seas and air thin the ice of Greenland and Antarctica, and the sea rises for centuries after the warming slows.';
