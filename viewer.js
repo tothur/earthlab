@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { PLACES, STAGES, VIEWS, STORIES, PATHS, AFTER } from './story.js?v=202612262000';
-import { futurePanel, warmth } from './future.js?v=202612262000';
+import { PLACES, STAGES, VIEWS, STORIES, PATHS, AFTER } from './story.js?v=202612270900';
+import { futurePanel, warmth } from './future.js?v=202612270900';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
@@ -10,9 +10,11 @@ const DEBUG = new URLSearchParams(location.search).has('debug');
 const capture = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch (_) { /* the pointer is already gone */ } };
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('earthlab.' + k); localStorage.setItem('earthlab.' + k, v); } catch (_) { return null; } };
 
+performance.setResourceTimingBufferSize?.(3000);
 const META = await (window.__meta || fetch('data/meta.json', { cache: 'no-cache' }).then(r => r.json()));
 const TC = META.coarse, TL = META.tiles, N = TL.n, TIMES = TC.times, KMAX = TIMES[0];
 const HAS = Object.fromEntries(['h', 'i', 'c', 'm'].map(k => [k, new Set(Object.entries(TL[k] || {}).flatMap(([z, l]) => l.map(t => `${z}/${t}`)))]));
+const used = new Set();                                              // files the workers fetched, for the offline copy
 const urlOf = (kind, k) => `data/${kind}/${k}.webp?v=${TL.stamp || 0}`;                 // the build's time: no stale tiles after a rebuild
 const LEVELS = Float32Array.from(TL.levels);
 
@@ -70,7 +72,7 @@ const pool = (() => {
     const w = new Worker(url); w.postMessage({ half: HALF, thick: Uint16Array.from({ length: 4096 }, (_, i) => THREE.DataUtils.toHalfFloat(i)), dist: Uint16Array.from({ length: 256 }, (_, i) => THREE.DataUtils.toHalfFloat((i - 128) / 8)), hgt: Uint16Array.from({ length: 8192 }, (_, i) => THREE.DataUtils.toHalfFloat(i - META.south.off)) });
     w.onmessage = e => { const p = waiting.get(e.data.id); waiting.delete(e.data.id); e.data.error ? p[1](new Error(e.data.error)) : p[0](e.data); }; return w;
   });
-  return (kind, u, arg) => new Promise((ok, no) => { const id = next++; waiting.set(id, [ok, no]); ws[id % ws.length].postMessage({ id, kind, arg, url: new URL(u, location.href).href }); });
+  return (kind, u, arg) => new Promise((ok, no) => { used.add(new URL(u, location.href).href); const id = next++; waiting.set(id, [ok, no]); ws[id % ws.length].postMessage({ id, kind, arg, url: new URL(u, location.href).href }); });
 })();
 
 /* ---- a quick start: the globe opens on one moment, so first only that step is fetched (data/first_*.webp, pipeline/first.py) and stands in
@@ -608,7 +610,7 @@ const sky = new THREE.Group(); scene.add(sky); let moving; const moves = new Pro
 })().catch(e => console.warn('sky', e));
 
 /* ---- the camera: a place on the ground looked at from a distance, with a heading and a tilt; north stays up unless turned ---- */
-const cam = { lon: 5, lat: 42, dist: 3.4, head: 0, tilt: 0 }; let fly = null, dirty = true, spin = true, pr = 1;
+const cam = { lon: 5, lat: 42, dist: 3.4, head: 0, tilt: 0 }; let laid = false, fly = null, dirty = true, spin = true, pr = 1;
 const MIN_D = 45 / RE, MAX_D = 7;
 const wrap = l => ((l + 540) % 360 + 360) % 360 - 180;
 const tiltMax = () => mix(68, 0, smooth(0.12, 1.4, cam.dist));
@@ -664,7 +666,7 @@ canvas.addEventListener('pointermove', e => {
 });
 const drop = e => { if (!pts.delete(e.pointerId)) return; if (e.type === 'pointerup' && moved < 5 && !pinch && grab && !grab.turn) { const s = siteUnder(e.clientX, e.clientY), g = s ? [s[1], s[0]] : groundUnder(e.clientX, e.clientY); g ? setProbe(g) : setProbe(null); } if (!pts.size) { grab = null; pinch = null; } };
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
-canvas.addEventListener('wheel', e => { e.preventDefault(); fly = null; stopSpin(); const ll = groundUnder(e.clientX, e.clientY); cam.dist = clamp(cam.dist * Math.exp(clamp(e.deltaY * (e.deltaMode ? 20 : 1), -160, 160) * (e.ctrlKey ? 0.008 : 0.0022)), MIN_D, MAX_D); placeCamera(); if (ll) hold(ll, e.clientX, e.clientY); placeCamera(); dirty = true; }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); fly = fit = null; stopSpin(); const ll = groundUnder(e.clientX, e.clientY); cam.dist = clamp(cam.dist * Math.exp(clamp(e.deltaY * (e.deltaMode ? 20 : 1), -160, 160) * (e.ctrlKey ? 0.008 : 0.0022)), MIN_D, MAX_D); placeCamera(); if (ll) hold(ll, e.clientX, e.clientY); placeCamera(); dirty = true; }, { passive: false });
 canvas.addEventListener('dblclick', e => { const g = groundUnder(e.clientX, e.clientY); if (g) flyTo({ lon: g[0], lat: g[1], km: Math.max(cam.dist * RE * 0.45, 200) }, 1.2); });
 
 /* ---- time ---- */
@@ -756,8 +758,10 @@ function stateAt(g, lon, lat, k) {                                    // mirrors
 }
 const NAMES = { ice: 'Under ice', shelf: 'Ice shelf, afloat on the sea', sea: 'Sea', lake: 'Lake, cut off from the sea', land: 'Land', basin: 'Basin the ocean does not reach' }, COL = { ice: '#dfe9f2', shelf: '#8cc3de', sea: '#1d5b86', lake: '#5fa3b8', land: '#8a9a5b', basin: '#a08d6a' };
 function setProbe(ll) { probe = ll && { lon: ll[0], lat: ll[1] }; $('probe').hidden = !probe; document.body.classList.toggle('probing', !!probe); pin.visible = !!probe; if (probe) { dirOf(probe.lon, probe.lat, pin.position); probe.g = null; drawProbe(); keepInView(); } dirty = true; }
-function keepInView() {                                               // on a small screen the panel must not hide the place it is about
-  if (!narrow()) return; const v = pin.position.clone().project(camera), x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, top = $('probe').getBoundingClientRect().top, head = document.querySelector('.moment').getBoundingClientRect().bottom;
+function keepInView() {                                               // the panel must not hide the place it is about
+  const q = $('probe').getBoundingClientRect(), v0 = pin.position.clone().project(camera), px = (v0.x + 1) / 2 * innerWidth, py = (1 - v0.y) / 2 * innerHeight;
+  if (q.width < innerWidth * 0.7) { if (px > q.right + 20 || py < q.top - 20 || py > q.bottom + 20 || px < q.left) return; const a = { ...cam }; hold([probe.lon, probe.lat], q.right + Math.min(90, (innerWidth - q.right) / 2), py); const c = { ...cam }; Object.assign(cam, a); placeCamera(); flyTo({ lon: c.lon, lat: c.lat, head: c.head, tilt: c.tilt }, 0.5); return; }
+  const v = pin.position.clone().project(camera), x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, top = $('probe').getBoundingClientRect().top, head = document.querySelector('.moment').getBoundingClientRect().bottom;
   if (y < top - 24 && y > head + 24) return; const a = { ...cam }; hold([probe.lon, probe.lat], x, (top + head) / 2); const b = { ...cam }; Object.assign(cam, a); placeCamera(); flyTo({ lon: b.lon, lat: b.lat, head: b.head, tilt: b.tilt }, 0.5);
 }
 const inSahara = (lon, lat) => lat > 13 && lat < 32 && lon > -18 && lon < 36;
@@ -827,7 +831,7 @@ const nearSites = (lon, lat, k, n = 3) => { const p = dirOf(lon, lat, new THREE.
 const labels = PLACES.map(p => { const el = document.createElement('div'); el.className = 'label ' + (p.kind || ''); el.textContent = p.kind === 'ice' ? p.name.replace(' ice', '\nice') : p.name; $('labels').append(el); return { ...p, el, v: dirOf(p.lon, p.lat), w: 0, on: false }; });
 const _v = new THREE.Vector3(); let wasFar = null;
 function updateLabels() {
-  const W = canvas.clientWidth, H = canvas.clientHeight, km = cam.dist * RE, placed = [], on = document.body.classList.contains('show-labels'), far = km > 11000;
+  const W = canvas.clientWidth, H = canvas.clientHeight, km = cam.dist * RE, placed = [...covers], on = document.body.classList.contains('show-labels'), far = km > 11000;
   if (far !== wasFar) { wasFar = far; document.body.classList.toggle('far', far); for (const L of labels) L.w = 0; }      // small globe: small light names, readable over sea too
   for (const L of labels) {
     let show = on && ka <= (L.from ?? 99) && ka >= (L.to || -1) && km < (L.max || 1e9) && km > (L.min || 0), x = 0, y = 0;
@@ -841,7 +845,7 @@ function updateLabels() {
 { const T = LAND.test, m = (a, b, k) => { const q = T.filter(t => t.ka >= a && t.ka <= b), v = q.map(t => k(t)); return `${Math.min(...v)} to ${Math.max(...v)}`; }, a = T.find(t => t.ka === 21), n = T.find(t => t.ka === 9);
   $('vegTest').textContent = `As a test, pollen sites were hidden from the vegetation map and then compared with it. Between 12,000 and 16,000 years ago it is right at ${m(12, 16, t => t.map[0])} percent of them, against ${m(12, 16, t => t.same)} percent if nothing had ever changed. For the last 11,000 years it does no better than that simple guess (${n.map[0]} against ${n.same} percent 9,000 years ago), except in North Africa, where it matches ${n.africa[3]} percent of ${n.africa[0]} sites and today’s map only ${n.africa[1]}. For 21,000 years ago it is right at only ${a.map[0]} percent of ${a.n} sites.`; }
 const PANELS = [['futureBtn', 'future'], ['placesBtn', 'places'], ['layersBtn', 'layers'], ['aboutBtn', 'about']];
-const openPanel = id => PANELS.forEach(([b, p]) => { const o = p === id && $(p).hidden; $(p).hidden = !o; $(b).setAttribute('aria-expanded', String(o)); document.body.classList.toggle('panel-open', PANELS.some(([, q]) => !$(q).hidden)); if (o && p === 'future') panel.open(); });
+const openPanel = id => PANELS.forEach(([b, p]) => { const o = p === id && $(p).hidden; $(p).hidden = !o; $(b).setAttribute('aria-expanded', String(o)); if (o) $(p).querySelector('.p-body').scrollTop = 0; if (o && p === 'future') panel.open(); }) || (document.body.classList.toggle('panel-open', PANELS.some(([, q]) => !$(q).hidden)), resize());
 const closePops = () => openPanel(null), narrow = () => innerWidth < 760;
 PANELS.forEach(([b, p]) => { $(b).onclick = () => { if (narrow()) setProbe(null); openPanel(p); }; });
 document.querySelectorAll('.x').forEach(b => { b.onclick = () => { b.closest('#probe') ? setProbe(null) : closePops(); }; });
@@ -863,7 +867,7 @@ function legend() {
   if (o) h += `<ul>${BIO.map(b => `<li><i class="sw" style="background:${b.col}"></i>${b.name}</li>`).join('')}</ul><p class="fine">${m === 1 ? 'Faint: the evidence disagrees. ' : ''}${dots.visible ? 'Dots: what the pollen shows' : ''}</p>`;
   $('legend').innerHTML = h; antNow(); $('legend').hidden = !h; headRoom(); document.querySelectorAll('#showSeg button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === showMode)));
 }
-function headRoom() { document.documentElement.style.setProperty('--head', Math.round(document.querySelector('.moment').getBoundingClientRect().bottom) + 'px'); }
+function headRoom() { document.documentElement.style.setProperty('--head', Math.round(document.querySelector('.moment').getBoundingClientRect().bottom) + 'px'); if (laid) layout(); }
 new ResizeObserver(headRoom).observe(document.querySelector('.moment'));
 const show = m => { showMode = m; showNow(); dirty = true; }; document.querySelectorAll('#showSeg button').forEach((b, i) => { b.onclick = () => show(i); }); show(0);
 toggle('tMtn', 'mountains', true, v => { U.uMtn.value = v ? 1 : 0; });
@@ -885,17 +889,41 @@ function stepKeys(dt) {
   if (!keys.size) return; const d = k => keys.has(k) ? 1 : 0, a = cam.head * RAD, v = Math.min(cam.dist, 1.4) * 32 * dt, x = d('d') - d('a'), y = d('w') - d('s');
   cam.lon += v * (x * Math.cos(a) + y * Math.sin(a)) / Math.max(Math.cos(cam.lat * RAD), 0.15); cam.lat += v * (y * Math.cos(a) - x * Math.sin(a)); cam.head = wrap(cam.head + (d('e') - d('q')) * 60 * dt); cam.tilt += (d('r') - d('f')) * 40 * dt; cam.dist *= Math.exp((d('x') - d('z')) * 1.4 * dt); dirty = true;
 }
-let barH = 150;                                                      // the timeline's height: the Earth is centred in what it leaves free
-const homeKm = () => 3.35 * RE * Math.max(innerHeight / Math.max(innerHeight - barH * 0.9, 200), 0.8 / (innerWidth / innerHeight));
+/* ---- the room left for the Earth: panels stand beside it, so its centre moves over, and a globe that filled the free space goes on filling it ---- */
+let barH = 150, covers = [], fit = null; const off = { x: 0, y: 0 }, offTo = { x: 0, y: 0 }, calm = matchMedia('(prefers-reduced-motion: reduce)');
+let homeD = 0; const homeKm = () => homeD * RE;
+function layout() {
+  const W = innerWidth, H = innerHeight, box = e => e.getBoundingClientRect(), bar = box($('time-bar')), open = PANELS.map(([, p]) => $(p)).find(p => !p.hidden), p = open && box(open), sheet = p && p.width > W * 0.7, was = homeD;
+  barH = H - bar.top; const head = box(document.querySelector('.moment')).bottom, right = p && !sheet ? p.x + (p.width - open.offsetWidth) / 2 : W;
+  offTo.x = Math.round((W - right) / 2); offTo.y = Math.round(sheet ? H / 2 - (head + H - barH - 8 - open.offsetHeight) / 2 : barH * (W < 760 && H > W ? 0.12 : 0.42));
+  if (!sheet) homeD = clamp(3.35 * Math.max(H / Math.max(H - barH * 0.9, 200), 0.8 * H / right), MIN_D, MAX_D);
+  if (was && !fly && Math.abs(cam.dist / was - 1) < 0.03) fit = homeD;
+  covers = [...document.querySelectorAll('.glass')].filter(e => !e.hidden).map(box).map(q => [q.left, q.top, q.right, q.bottom]); dirty = true;
+}
+function settleView(dt) {                                             // ease toward the new centre and size
+  if (fly || pts.size) fit = null; const dx = offTo.x - off.x, dy = offTo.y - off.y, k = calm.matches || !frames ? 1 : 1 - Math.exp(-dt * 9);
+  if (fit) { const q = Math.log(fit / cam.dist); cam.dist = Math.abs(q) < 0.002 ? fit : cam.dist * Math.exp(q * k); if (cam.dist === fit) fit = null; dirty = true; }
+  if (dx || dy) { const end = Math.abs(dx) + Math.abs(dy) < 0.6; off.x = end ? offTo.x : off.x + dx * k; off.y = end ? offTo.y : off.y + dy * k; aim(); }
+}
+const aim = () => { camera.setViewOffset(innerWidth, innerHeight, off.x, off.y, innerWidth, innerHeight); dirty = true; };
 
 /* ---- frames ---- */
 let slow = 0, prMax = Math.min(devicePixelRatio || 1, 2);
-function resize() { const w = innerWidth, h = innerHeight; pr = Math.min(pr || prMax, prMax); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h; barH = innerHeight - $('time-bar').getBoundingClientRect().top; document.documentElement.style.setProperty('--bar', Math.round(barH) + 'px'); camera.setViewOffset(w, h, 0, Math.round(barH * (w < 760 ? 0.12 : 0.42)), w, h); labels.forEach(l => { l.w = 0; }); document.querySelectorAll('.stage').forEach(b => { b.classList.remove('tight'); b.classList.toggle('tight', b.firstChild.offsetWidth > b.clientWidth); }); dirty = true; }
-addEventListener('resize', resize); new ResizeObserver(resize).observe($('time-bar')); pr = prMax; resize();
+let wide = 0, high = 0;
+function resize() {
+  const w = wide = innerWidth, h = high = innerHeight, bar = $('time-bar'); laid = true; pr = Math.min(pr || prMax, prMax); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h;
+  const tw = bar.clientWidth, low = h <= 520; bar.classList.toggle('two', tw < (low ? 420 : 760)); bar.classList.toggle('slim', tw < 700); bar.classList.toggle('tiny', tw < 480);
+  layout(); document.documentElement.style.setProperty('--bar', Math.round(barH) + 'px'); layout(); aim(); labels.forEach(l => { l.w = 0; });
+  document.querySelectorAll('.stage').forEach(b => { b.classList.remove('tight'); b.classList.toggle('tight', b.firstChild.offsetWidth > b.clientWidth); });
+  const put = [], ticks = [...$('mticks').children].map(e => { e.classList.remove('crowd'); return e; }), room = e => { const q = e.getBoundingClientRect(), hit = put.some(p => q.left < p[1] + 7 && q.right > p[0] - 7); e.classList.toggle('crowd', hit); if (!hit) put.push([q.left, q.right]); };
+  for (const e of [...ticks.filter(e => /today|2300|21,000/.test(e.textContent)).reverse(), ...ticks.filter(e => e.classList.contains('keep')), ...ticks]) if (!put.length || !e.dataset.done) { e.dataset.done = 1; room(e); } ticks.forEach(e => delete e.dataset.done);
+}
+addEventListener('resize', resize); new ResizeObserver(resize).observe($('time-bar')); pr = prMax; resize(); Object.assign(off, offTo); aim();
 let last = 0, frames = 0, busy = 0;
 function frame(now, force) {
   const dt = clamp((now - last) / 1000, 0, 0.1); last = now;
-  stepFly(dt); stepKeys(dt); stepTime(dt);
+  if (innerWidth !== wide || innerHeight !== high) resize();           // folding, unfolding or turning a device does not always send an event
+  stepFly(dt); stepKeys(dt); stepTime(dt); settleView(dt);
   if (spin && !fly && !document.hidden) { cam.lon = wrap(cam.lon - dt * 1.6); dirty = true; }
   if (dirty || inFlight || force) {
     dirty = inFlight > 0; placeCamera(); selectTiles(); dots.material.uniforms.uSize.value = pr * clamp(13 - Math.log2(cam.dist * RE / 700) * 1.7, 7, 13); renderer.render(scene, camera); updateLabels(); $('compass').classList.toggle('turned', Math.abs(cam.head) > 0.5 || cam.tilt > 0.5); $('needle').setAttribute('transform', `rotate(${-cam.head} 20 20)`); frames++;
@@ -905,7 +933,18 @@ function frame(now, force) {
   }
 }
 const loop = t => { frame(t); requestAnimationFrame(loop); };
-cam.dist = homeKm() / RE; setTime(KMAX); placeCamera();
+cam.dist = homeKm() / RE; setTime(KMAX);
+/* ---- as an app: iOS closes it, or takes its graphics memory, once it is out of sight; within half an hour it comes back where it was ---- */
+const asApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+{ let was = null, again = false; try { was = JSON.parse(pref('last') || 'null'); again = sessionStorage.getItem('earthlab.again') === '1'; sessionStorage.removeItem('earthlab.again'); } catch (_) { /* nothing kept */ }
+  if (was && (asApp || again) && Date.now() - was.at < 18e5 && ['lon', 'lat', 'dist', 'head', 'tilt'].every(k => Number.isFinite(was.cam?.[k])) && Number.isFinite(was.ka)) { Object.assign(cam, was.cam); stopSpin(); setTime(clamp(was.ka, -KF, KMAX)); } }
+const keepPlace = () => pref('last', JSON.stringify({ at: Date.now(), ka: wanted ?? ka, cam: { ...cam } }));
+const again = () => { for (const n of nodes.values()) for (const k in n.state) if (n.state[k] === 'failed') delete n.state[k]; for (const t of lima.values?.() || []) t.failed = false; dirty = true; };      // what failed while offline
+addEventListener('online', again);
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepPlace(); else { resize(); again(); } }); addEventListener('pagehide', keepPlace);
+canvas.addEventListener('webglcontextlost', () => { keepPlace(); const back = () => { if (document.hidden) return; const t = +pref('lost') || 0; if (Date.now() - t < 6e4) return; pref('lost', Date.now()); try { sessionStorage.setItem('earthlab.again', '1'); } catch (_) { /* starts from the beginning then */ } location.reload(); }; back(); document.addEventListener('visibilitychange', back); });
+if (!asApp && /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) { $('install').hidden = false; $('install').innerHTML = '<b>As an app:</b> in Safari choose Share, then Add to Home Screen. It opens without the browser around it, and places you have visited work offline.'; }
+placeCamera();
 await Promise.all(['0/0_0', '0/1_0'].flatMap(k => { const n = node(0, +k[2], 0); return ['h', 'c', 'i', 'm'].filter(t => HAS[t].has(k)).map(async t => { n.tex[t] = await TEXTURE[t](urlOf(t, k)); n.state[t] = 'ready'; }); }));
 frame(performance.now(), true); document.body.classList.add('on', 'fresh'); setTimeout(() => document.body.classList.remove('fresh'), 1200); performance.mark('globe'); requestAnimationFrame(loop);
 await (async function whole() {                                       // the other 42 steps, behind the turning globe
@@ -915,6 +954,7 @@ await (async function whole() {                                       // the oth
   ready = true; document.body.classList.add('ready'); performance.mark('moves'); setTime(wanted ?? ka); moving();
   await Promise.all([loadSouth(false).then(t => { U.tSg.value = t.tg; U.tSs.value = t.ts; dirty = true; }), put(climT, 'climate'), put(bioT, 'biome')]); full = true; loadPath().catch(e => console.warn('future', e.message)); performance.mark('whole'); if (probe) { probe.g = null; drawProbe(); } dirty = true;
 })();
-if (DEBUG) window.__dbg = { setPath, goTime, lossAt, yearOf, kaOf, seaSince, futAt, FU, get pathIn() { return pathIn; }, get path() { return path; }, cam, U, lima, southAt, nodes, setTime, setProbe, flyTo, frame, groundAt, stateAt, coarseAt, climateAt, biomeAt, show, dots, siteUnder, get sites() { return sites; }, loadSites, groundUnder, stopSpin, camera, renderer, placeCamera, get shown() { return shown; }, get inFlight() { return inFlight; }, get queue() { return queue.length; }, get failed() { return failed; }, get ka() { return ka; }, get playing() { return playing; }, get pr() { return pr; },
+if ('serviceWorker' in navigator && (!DEBUG || location.search.includes('sw'))) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(g => { performance.getEntriesByType('resource').forEach(e => used.add(e.name)); g.active.postMessage({ keep: [location.href.split(/[?#]/)[0], ...used].filter(u => u.startsWith('http')) }); }).catch(e => console.warn('offline copy', e.message));
+if (DEBUG) window.__dbg = { off, get homeD() { return homeD; }, setPath, goTime, lossAt, yearOf, kaOf, seaSince, futAt, FU, get pathIn() { return pathIn; }, get path() { return path; }, cam, U, lima, southAt, nodes, setTime, setProbe, flyTo, frame, groundAt, stateAt, coarseAt, climateAt, biomeAt, show, dots, siteUnder, get sites() { return sites; }, loadSites, groundUnder, stopSpin, camera, renderer, placeCamera, get shown() { return shown; }, get inFlight() { return inFlight; }, get queue() { return queue.length; }, get failed() { return failed; }, get ka() { return ka; }, get playing() { return playing; }, get pr() { return pr; },
   async view(k, lon, lat, km, tilt = 0, head = 0) { stopSpin(); fly = null; setPlaying(false); setTime(k); Object.assign(cam, { lon, lat, dist: km / RE, tilt, head }); placeCamera(); return this.settle(); },
   async settle(ms = 15000) { const t0 = performance.now(); let calm = 0; while (performance.now() - t0 < ms && calm < 3) { dirty = true; frame(last + 16, true); calm = inFlight || queue.length ? 0 : calm + 1; await new Promise(r => setTimeout(r, 25)); } return { ms: Math.round(performance.now() - t0), tiles: shown.length, failed }; } };

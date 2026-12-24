@@ -8,6 +8,8 @@ Test version: https://tothur.github.io/earthlab/ (not listed in search engines w
 Run locally: `python3 -m http.server 8770 --directory earthlab`, then http://localhost:8770 (`?debug` adds `window.__dbg`).
 
 - `index.html`, `viewer.js`, `future.js`, `story.js`: the viewer (three.js 0.160 from a CDN). `future.js` is the panel with the pathways. `story.js` holds stages, names, views and stories.
+- `manifest.webmanifest`, `icons/`, `sw.js`: the site as an app for the Home Screen. `sw.js` keeps an offline copy: the page, `meta.json` and `future.json` come from the network first, everything else is kept by its versioned address (`?v=`), so bump the version when a script changes; `sky_*` files have none and need a new name if they change. At most 1,500 map tiles are kept. `pipeline/icon.py` draws the icons.
+- Layout (end of the styles in `index.html`): floating panels on large screens, a rail and a side panel on low wide ones (phones on their side, iPhone Duo open), a sheet from below on narrow ones. `layout()` in `viewer.js` moves the globe into the space left free. Sizes tested for the Duo are WebKit's: 382x580 to 951x620 CSS px.
 - `data/`: what the viewer loads. `raw/`: inputs and working grids, not for publishing.
 - `pipeline/fetch.sh` downloads the inputs (5.8 GB), `pipeline/build.sh` builds `data/`; every script explains its method at the top.
 - `tests/test_flood.py` checks the flood fill; `tests/test_future.py` adds up the ice in the published future files and compares it with the CMIP7 numbers; `pipeline/check.py` compares land bridges and areas with published values.
