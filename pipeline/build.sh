@@ -12,4 +12,5 @@ $PY -W ignore pipeline/south.py; $PY -I -c 'import sys; from PIL import Image; i
 for k in sites natural sahara; do $PY -W ignore pipeline/evidence.py $k & done; wait
 $PY -W ignore pipeline/vegetation.py
 $PY pipeline/first.py & a=$!; $PY pipeline/future.py & b=$!; wait $a; wait $b
-$PY pipeline/check.py; $PY tests/test_future.py
+$PY -W ignore pipeline/old.py; $PY -W ignore pipeline/old_land.py      # 191,000 to 21,000 years ago, from fetch_old.sh
+$PY pipeline/check.py; $PY tests/test_future.py; $PY tests/test_old.py

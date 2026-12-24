@@ -1,5 +1,10 @@
 // Stages of the time column, map names, views and stories.  Times in thousands of years ago.
 export const STAGES = [
+  { name: 'The ice age before the last', short: 'Penultimate glacial', from: 191, to: 138, at: 140, c: '#8fb3c9', text: 'Northern Europe and Siberia carry a far larger ice sheet than in the last ice age: it reaches the Netherlands, the plains of Ukraine and the Taimyr, while the one in North America is probably a little smaller. Around 140,000 years ago the sea stands some 120 metres lower. The maps give only one outline for this whole time, its largest extent; how the ice came and went before is a simulation. Neanderthals live in Europe, early modern humans in Africa.' },
+  { name: 'The ice collapses', short: 'Great melt', from: 138, to: 130, c: '#c79a62', text: 'Within some 7,000 years nearly all of the northern ice melts, faster than at the end of the last ice age. The sea rises by more than 100 metres and floods the lowlands that the ice had pressed down.' },
+  { name: 'The Eemian, a warm world with higher seas', short: 'Eemian', from: 130, to: 115, at: 126, c: '#b9a55e', text: 'The last time the Earth was about as warm as now, or a little warmer (MIS 5e). Greenland is smaller, and part of the West Antarctic ice sheet has probably thinned and come afloat. The sea stands higher than today: most studies say 6 to 9 metres, some as little as 1 to 5; about 6 are drawn. At its start the Baltic joins the White Sea, and Scandinavia is an island for one or two thousand years. Hippos swim in the Thames. The Sahara is green.' },
+  { name: 'Ice returns', short: 'Early last glacial', from: 115, to: 71, c: '#7fa5b8', text: 'Northern summers cool, and ice grows again over Canada and the Barents Sea. It comes and goes twice, around 110,000 and 90,000 years ago, with milder times between, when the Sahara turns green again. The outlines are mapped for four moments only.' },
+  { name: 'Deep into the last ice age', short: 'Last glacial', from: 71, to: 21, c: '#94a9b6', text: 'A first cold peak about 65,000 years ago brings large ice sheets to both continents. Then they shrink, no one knows quite how far, and from 35,000 years ago they grow towards their greatest extent. Modern humans spread from Africa over Asia, Australia and Europe; the last Neanderthals disappear about 40,000 years ago. Here the mapped ice is too small to explain the low sea of that time, so one of the two must be wrong.' },
   { name: 'The ice at its height', short: 'Glacial maximum', from: 21, to: 18, c: '#8fb3c9', text: 'Ice up to about four kilometres thick lies over Canada, and another sheet reaches from Scandinavia over the Barents Sea. So much water is locked up in them that the sea stands more than 100 metres lower. The Alps are buried up to their highest ridges. Britain is a corner of Europe, Siberia and Alaska are one land, and you could walk from Thailand to Java. The world is about 7 °C colder, and treeless tundra and steppe replace much of Europe’s forest.' },
   { name: 'The ice begins to yield', short: 'First retreat', from: 18, to: 14.7, c: '#7fa5b8', text: 'The margins draw back, slowly at first. The sea rises by only a few metres in a thousand years, but the shelves are so flat that shorelines already move a long way inland. The Sahara is as dry as today, or drier.' },
   { name: 'Sudden warmth, rising sea', short: 'Meltwater pulse', from: 14.7, to: 12.9, c: '#c79a62', text: 'Northern lands warm abruptly. In the meltwater pulse that follows, this model raises the sea by about 20 metres between 14,500 and 14,000 years ago. The Sunda shelf breaks up into islands, and the ice over the Barents Sea is gone. Rain returns to the southern Sahara, and trees begin to spread north through Europe.' },
@@ -10,6 +15,8 @@ export const STAGES = [
 ];
 
 export const PLACES = [
+  { name: 'Eemian Sea', lon: 24, lat: 60.5, only: [129.5, 117.5], kind: 'water', max: 9000 },
+  { name: 'East Siberian ice, disputed', lon: 163, lat: 74.5, only: [164, 133], kind: 'ice', min: 900 },
   { name: 'Laurentide ice sheet', lon: -88, lat: 56, from: 21, to: 8.4, kind: 'ice', min: 900 },
   { name: 'Fennoscandian ice sheet', lon: 20, lat: 64, from: 21, to: 11, kind: 'ice', min: 900 },
   { name: 'Greenland ice sheet', lon: -41, lat: 73, kind: 'ice', min: 900 },
@@ -30,7 +37,7 @@ export const PLACES = [
   { name: 'Sundaland', lon: 108, lat: 2.5, from: 21, to: 11.5, kind: 'lost', max: 18000 },
   { name: 'Sahul', lon: 137, lat: -10.8, from: 21, to: 10, kind: 'lost', max: 18000 },
   { name: 'Hudson Bay', lon: -85.5, lat: 60, from: 7.4, to: 0, kind: 'water', max: 14000 },
-  { name: 'Baltic Sea', lon: 19.6, lat: 57.5, from: 7.5, to: 0, kind: 'water', max: 6000 },
+  { name: 'Baltic Sea', lon: 19.6, lat: 57.5, from: 7.5, to: 0, not: [129.5, 117.5], kind: 'water', max: 6000 },
   { name: 'Black Sea', lon: 34.5, lat: 43.3, kind: 'water', max: 7000 },
   { name: 'Mediterranean', lon: 18, lat: 34.8, kind: 'water', max: 9000 },
   { name: 'Persian Gulf', lon: 51.5, lat: 27, from: 7.5, to: 0, kind: 'water', max: 6000 },
@@ -54,6 +61,10 @@ export const PLACES = [
 ];
 
 export const STORIES = [
+  { name: 'The ice age before the last ends', lon: 45, lat: 62, km: 8200, from: 141, to: 126, speed: 0.55 },
+  { name: 'Scandinavia becomes an island', lon: 26, lat: 61, km: 4200, from: 133, to: 121, speed: 0.4 },
+  { name: 'West Antarctica loses ice in the Eemian', lon: -100, lat: -80, km: 5600, from: 133, to: 113, speed: 0.6 },
+  { name: 'The last ice age builds up', lon: -45, lat: 72, km: 11000, from: 119, to: 21, speed: 0.55 },
   { name: 'The Sahara turns green, and dries out', lon: 8, lat: 19, km: 7600, from: 15.5, to: 3, speed: 0.9 },
   { name: 'Forests return to Europe', lon: 15, lat: 50, km: 4600, from: 16, to: 8, speed: 0.6 },
   { name: 'Britain becomes an island', lon: 2.2, lat: 53.8, km: 2300, from: 14, to: 6, speed: 0.45 },

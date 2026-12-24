@@ -1,6 +1,6 @@
 # EarthLab
 
-The Earth's ice, coastlines, vegetation and climate from 21,000 years ago to today, and its ice and sea level on the seven CMIP7 pathways to 2300, on a globe that zooms to 1 km (Antarctica: a 240 m picture).
+The Earth's ice, coastlines, vegetation and climate from 191,000 years ago to today, and its ice and sea level on the seven CMIP7 pathways to 2300, on a globe that zooms to 1 km (Antarctica: a 240 m picture).
 Stages 1, 2 and 4 of a planned atlas (still to come: people, the Carpathian Basin).
 
 Test version: https://tothur.github.io/earthlab/ (not listed in search engines while the terms of ICE-7G are unclear, see below)
@@ -39,6 +39,12 @@ loaded. `lossAt` in JavaScript mirrors `futAt` in the shader. Elevations are who
 Traps in the inputs: the thickness maps of Lin et al. are 85 x 1026 cells of a Gaussian grid, northernmost row first; some SLEIP emulators give every tenth
 year only and three end in 2100, so each is interpolated before averaging.
 
+The older epoch (`pipeline/old.py`, `pipeline/old_land.py`, inputs from `pipeline/fetch_old.sh`): 191,000 to 21,000 years ago is a second set of the same
+fields, `data/old_*.webp` (16 MB), fetched when the clock first goes there. `setOf(k)` picks the set in JavaScript, `useSet()` points the shader at it. Its layer for 21 ka is a
+copy of the first layer of the younger set, so the change cannot be seen, and its last one is today. Steps are uneven (`meta.old.times`). `tests/test_old.py` checks the join and the ice against the sea level.
+Traps in the inputs: Batchelor's 45 ka file holds today's glaciers of the whole world; the grids of Scherrenberg et al. come without their projection (fitted: oblique stereographic, see `SIM`);
+Krapp et al. have the Eemian cooler than today.
+
 ## Data and licences
 | Input | Use | Terms |
 |---|---|---|
@@ -46,6 +52,12 @@ year only and three end in 2100, so each is interpolated before averaging.
 | ICE-NADI-1, Lucas et al. 2026 (preprint), [Zenodo 24204118](https://zenodo.org/records/24204118) | ice and ground in North America | CC BY 4.0; outside North America it contains ICE-7G, which is not used from here |
 | NADI-1, Dalton et al. 2023, [Zenodo 8161764](https://doi.org/10.5281/zenodo.8161764) | mapped ice edges, North America | CC BY 4.0 |
 | DATED-1, Hughes et al. 2016, [PANGAEA 848117](https://doi.org/10.1594/PANGAEA.848117) | mapped ice edges, northern Europe | CC BY 3.0 |
+| Batchelor et al. 2019, [OSF 7jen3](https://osf.io/7jen3/) | ice outlines, MIS 6 to 30 ka | **no licence stated** |
+| Scherrenberg et al. 2024, [Zenodo 11634769](https://zenodo.org/records/11634769) | how the northern ice grew and shrank before 126 ka | CC BY 4.0 |
+| Larson et al. 2026 (preprint), [Zenodo 23483289](https://zenodo.org/records/23483289) | Greenland in the Eemian | CC BY 4.0 |
+| GSM histories, run nn60057, [Zenodo 15811336](https://zenodo.org/records/15811336) | Antarctica, 191 to 21 ka | CC BY 4.0 |
+| Krapp et al. 2021, [Zenodo 24906555](https://zenodo.org/records/24906555) | vegetation, temperature, rain, 191 to 21 ka | CC BY 4.0 |
+| Spratt & Lisiecki 2016, [NOAA](https://www.ncei.noaa.gov/pub/data/paleo/contributions_by_author/spratt2016/spratt2016.txt) | sea level, 191 to 21 ka | cite the paper, the resource and the date accessed |
 | LIMA, [USGS](https://lima.usgs.gov/), with NASA, BAS and NSF | picture of Antarctica, 240 m | public domain |
 | PISM ensemble, run 6165 (best fit), Albrecht et al. 2020, [PANGAEA 909728](https://doi.org/10.1594/PANGAEA.909728) | Antarctic ice through time | CC BY 4.0 |
 | RAISED Consortium, Bentley et al. 2014, [Fig. 2](https://doi.org/10.1016/j.quascirev.2014.06.025) | grounding lines at 20, 15, 10 and 5 ka, dated thicknesses | CC BY 3.0 |

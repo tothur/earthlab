@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>EarthLab</title>
-<meta name="description" content="A time machine for the entire planet: ice, coasts and climate from 21,000 years ago to the year 2300.">
+<meta name="description" content="A time machine for the entire planet: ice, coasts and climate from 191,000 years ago to the year 2300.">
 <meta name="theme-color" content="#04070c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -21,8 +21,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&display=swap" crossorigin>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
-<link rel="modulepreload" href="story.js?v=202612270900">
-<link rel="modulepreload" href="future.js?v=202612270900">
+<link rel="modulepreload" href="story.js?v=202612281200">
+<link rel="modulepreload" href="future.js?v=202612281200">
 <style>
 /* Layout: the Earth fills the screen; panes of glass float over it.  The moment top-left, tools top-right, one panel at a
    time below them, and time itself along the bottom: the slider is a chart of the sea rising toward today.
@@ -98,7 +98,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .stage:hover { color: var(--ink); } .stage.on { color: var(--ink); } .stage.on::after { background: #fff; } .stage.tight span { display: none; }
 .col { position: relative; height: 60px; margin-top: 5px; cursor: ew-resize; touch-action: none; border-radius: 8px; }
 .sea { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; } .sea.dim { opacity: .42; } .sea.lit { clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0); }
-.steps { position: absolute; inset: auto 0 0; height: 7px; pointer-events: none; } .steps i { position: absolute; bottom: 0; width: 1px; height: 4px; background: rgba(255, 255, 255, .38); } .steps i.big { height: 7px; background: rgba(255, 255, 255, .75); }
+.steps { position: absolute; inset: auto 0 0; height: 7px; pointer-events: none; } .steps i { position: absolute; bottom: 0; width: 1px; height: 4px; background: rgba(255, 255, 255, .38); } .steps i.big { height: 7px; background: rgba(255, 255, 255, .75); } .steps i.cut { height: 60px; background: rgba(255, 255, 255, .3); }
 .cursor { position: absolute; left: var(--p, 0%); top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 2px; background: #fff; pointer-events: none; box-shadow: 0 0 10px rgba(255, 255, 255, .5); }
 .cursor::after { content: ""; position: absolute; left: 50%; top: var(--y, 50%); width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: radial-gradient(circle at 34% 24%, #fff, rgba(233, 243, 252, .86) 55%, rgba(170, 205, 235, .8)); box-shadow: 0 3px 10px rgba(0, 0, 0, .45), inset 0 -2px 4px rgba(40, 100, 160, .35); transition: transform .2s var(--ease); }
 .col:hover .cursor::after, .col.drag .cursor::after { transform: scale(1.18); }
@@ -166,7 +166,7 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
 /* ---- the timeline by its own width (viewer.js sets the classes): beside a panel it is narrow on a wide screen ---- */
 .time.two { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 12px 18px 8px; border-radius: 28px; } .two .t-now { min-width: 0; grid-column: 1; } .two .figs { grid-column: 2; padding: 0; align-items: center; text-align: right; gap: 18px; } .two .track { grid-column: 1 / -1; grid-row: 2; padding: 0; }
 .time.slim { border-radius: 26px; padding: 11px 14px 6px; gap: 6px 10px; } .slim .play { width: 46px; height: 46px; } .slim .t-now { gap: 11px; } .slim .date b { font-size: 18px; } .slim .date span { font-size: 12.5px; } .slim .figs { gap: 13px; } .slim .figs b { font-size: 14px; } .slim .figs .long { display: none; }
-.slim .col { height: 54px; } .slim .stage { height: 8px; } .slim .stage span { display: none; } .mticks .crowd { visibility: hidden; }
+.slim .col { height: 54px; } .slim .stage { height: 8px; } .slim .stage span { display: none; } .mticks .crowd { visibility: hidden; } .fetching #clock { animation: wait .9s ease-in-out infinite alternate; }
 .time.tiny .figs div + div { display: none; }
 
 /* ---- touch: nothing smaller than a fingertip ---- */
@@ -263,7 +263,7 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
   <div class="figs"><div><b id="nSea"></b><span>sea level</span></div><div><b id="nTemp"></b><span><span class="long">global </span>temperature</span></div><div><b id="nIce"></b><span>ice<span class="long"> on land</span></span></div></div>
   <div class="track">
     <div class="stages" id="stages"></div>
-    <div class="col" id="col" role="slider" tabindex="0" aria-label="Time, from 21,000 years ago to the year 2300" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0">
+    <div class="col" id="col" role="slider" tabindex="0" aria-label="Time, from 191,000 years ago to the year 2300" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0">
       <svg class="sea dim" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path fill="#7fc4f0"/></svg>
       <svg class="sea lit" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9adcff"/><stop offset="1" stop-color="#2b7fc4" stop-opacity=".75"/></linearGradient></defs><path fill="url(#sg)"/></svg>
       <div class="ahead" id="ahead"></div><div class="steps" id="steps"></div><div class="cursor" id="cursor"></div><div class="tip" id="tip"></div>
@@ -297,8 +297,9 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
     <div class="seg" id="showSeg" role="group" aria-label="What the map shows"><button type="button">As it looked</button><button type="button">Vegetation</button><button type="button">Temperature</button></div>
     <p class="ahead-only" style="margin-bottom:12px">For the future there is only ice and sea level. Land keeps today’s colours.</p>
     <div class="layer"><button id="tVeg" type="button" aria-pressed="true">Land in the colours of its time <span class="tag mod">reconstructed</span><i class="switch" aria-hidden="true"></i></button><p>Starts from today’s natural vegetation and changes it where models or pollen say it was different, in cells of about 110 km. The colours are those that vegetation has from space in July today; the fine detail is today’s satellite picture. Off: today’s colours.</p></div>
-    <div class="layer"><button id="tDots" type="button" aria-pressed="false">Pollen sites <span class="tag obs">evidence</span><i class="switch" aria-hidden="true"></i></button><p>3,455 lakes, bogs and other sites, coloured by the vegetation in their pollen, every 500 years. Tap one for its story.</p></div>
+    <div class="layer"><button id="tDots" type="button" aria-pressed="false">Pollen sites <span class="tag obs">evidence</span><i class="switch" aria-hidden="true"></i></button><p>3,455 lakes, bogs and other sites, coloured by the vegetation in their pollen, every 500 years since 21,000 years ago. Tap one for its story.</p></div>
     <div class="layer"><div>Temperature <span class="tag mod">reconstructed</span></div><p>Yearly average near the ground, from proxies and a climate model combined (LGMR). Over the ice sheets it includes the cold of their height.</p></div>
+    <div class="layer"><div>Before 21,000 years ago <span class="tag mod">reconstructed</span></div><p>Other sources, coarser and less certain: a few mapped outlines, simulations and sea level records, joined for this map in steps of 1,000 to 4,000 years. <button class="more" id="oldBtn" type="button">How, and how far to trust it</button></p></div>
     <div class="layer"><div>Ice sheets and sea level <span class="tag mod">modelled</span></div><p>ICE-7G, fitted to old shorelines and to how the land still rises; in North America ICE-NADI-1, a newer model made for the mapped edges. In Antarctica PISM, on 16 km cells. Elsewhere cells of about 110 km, every 500 years. <span id="stepNote"></span></p></div>
     <div class="layer"><div>Edges of the great ice sheets <span class="tag map">mapped</span></div><p>North America every 500 years, northern Europe every 1,000, drawn from moraines and dated finds. West Antarctica and the Antarctic Peninsula at 20,000, 15,000, 10,000 and 5,000 years ago. The thickness inside them is the model’s. Greenland, Iceland and Patagonia still have the model’s rounded edges.</p></div>
     <div class="layer"><div>Alpine icefield <span class="tag mod">modelled</span></div><p>A simulation at 1 km, every 1,000 years. Its edge and the mapped one, the thin line, differ in places.</p></div>
@@ -314,7 +315,7 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
 <aside class="panel glass" id="about" hidden aria-label="About and sources">
   <div class="p-head"><h2>About EarthLab</h2><button class="x" type="button" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
   <div class="p-body">
-    <p>The Earth’s ice, coastlines, vegetation and climate from 21,000 years ago to today, and its ice and sea level on seven possible pathways to 2300. People, their cities and fields are not in it yet.</p>
+    <p>The Earth’s ice, coastlines, vegetation and climate from 191,000 years ago to today, and its ice and sea level on seven possible pathways to 2300. People, their cities and fields are not in it yet.</p>
     <h3>Moving around</h3>
     <dl class="keys"><dt>Drag</dt><dd>move the map</dd><dt>Scroll, pinch</dt><dd>zoom</dd><dt>Right-drag, Shift-drag</dt><dd>turn and, close up, tilt</dd><dt>Click, tap</dt><dd>this place through time</dd><dt>P or Space</dt><dd>play or pause</dd><dt>[ and ]</dt><dd>a thousand years back or on; 50 in the future</dd><dt>W A S D, Z X</dt><dd>move, zoom</dd><dt>Q E, R F</dt><dd>turn, tilt</dd></dl>
     <p id="install" hidden></p>
@@ -325,13 +326,25 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
     <p>Low ground behind a barrier, such as the Caspian or the Dead Sea, stays dry. Large basins of today’s sea that were cut off, such as the Black Sea, are drawn as lakes filled to their outlet; the true level of these lakes is debated. Shallower ones, such as the lake in the Gulf of Carpentaria, are left dry.</p>
     <p>The vegetation starts from a map of today’s natural vegetation, without farms and towns. Models may only change it: the global model run of Beyer and others, and, near the cells they are published for, six runs collected by Li and others. In North Africa a separate model run with a green Sahara takes their place. Then each pollen site pulls the map around it, within some 300 km and at similar heights, towards what its pollen shows.</p>
     <p>That Saharan run begins 10,000 years ago. Before it, the greening is an estimate: it is faded in from 15,000 years ago, set back during the Younger Dryas, and complete by 11,000, following published dates for the African Humid Period.</p>
+    <h3 id="oldAbout">Before 21,000 years ago</h3>
+    <p>No single reconstruction covers the two ice ages and the Eemian, the warm time between them. Here they are put together from separate sources. The thin lines in the time slider mark where its scale changes.</p>
+    <p><b>Sea level</b> follows a stack of seven records. It smooths out the Eemian, so from 138,000 to 109,000 years ago the curve is drawn from dated corals instead: above today’s level from about 129,000 years ago, about 6 m for ten thousand years.</p>
+    <p><b>Northern ice.</b> Batchelor and others mapped its outline for a handful of moments. For the ice age before the last there is only one, its largest extent at any time between 190,000 and 132,000 years ago. It is drawn whole from 160,000 to 136,000 years ago; how the ice grew and melted around that comes from a simulation. The thickness is then set so that all the ice on Earth together explains the sea level.</p>
+    <p><b>Greenland</b> in the Eemian is the mean of 15 simulations. <b>Antarctica</b> is one simulation out of 18, chosen because part of West Antarctica goes afloat while the Ronne Ice Shelf survives, as an ice core suggests. <b>The ground</b> sinks and rises under the ice by a simple rule, fitted to ICE-7G; that the sea briefly joined the Baltic to the White Sea comes out of this rule.</p>
+    <p><b>Vegetation, temperature and rain</b> come from one statistical climate model. The green Saharas of 128,000 to 121,000, 108,000 to 102,000 and 86,000 to 81,000 years ago are dated by dark mud layers in the Mediterranean; how they looked is borrowed from 10,000 years ago, the last two at three quarters of its strength, which is a guess.</p>
     <h3 id="futAbout">The future</h3>
     <p>The seven pathways are those of CMIP7, the current round of climate modelling. They are stories about emissions, not forecasts, and none is marked as the likely one. After 2100 they follow simple rules.</p>
     <p>Warming is computed for each pathway with the climate emulator MAGICC, 600 runs each. Sea level comes from the SLEIP project: thirteen emulators driven by that warming, ten of which go beyond 2100. The map uses the mean of their medians.</p>
     <p>There are no CMIP7 maps of the ice sheets yet. How much ice is lost follows SLEIP; where it is lost comes from older simulations, at the stage where they have lost the same amount. For Antarctica these are the ISMIP6 runs to 2300, their median shifted by part of their spread until the loss fits. For Greenland it is one run to 2203 (GrISLENS), continued along the difference between two later states of another model (PISM).</p>
     <p>An ice shelf that loses more than half of its ice in those maps is taken away whole; one that loses less stays whole. When exactly a shelf breaks up is not known.</p>
     <h3>How far to trust it</h3>
-    <ul><li>Antarctica is the great unknown of the future. The map draws the middle estimate only. On the High pathway the models span <span id="spanH"></span> of sea level rise by 2300, and single ones go further.</li>
+    <ul><li>Before 21,000 years ago read dates as good to a few thousand years, and ice edges as a plausible picture rather than a map. The largest outline of 190,000 to 132,000 years ago was probably never reached everywhere at once. Its authors put the ice of North America between 11 and 18 million km² (16 drawn), and that of northern Europe and Asia between 11 and 12 (12 drawn). The ice in the East Siberian Sea is disputed.</li>
+    <li>How high the Eemian sea stood is open. Many studies say 6 to 9 m, a recent one from the Bahamas about 1 to 5. The IPCC gives 5 to 10 as likely.</li>
+    <li>How much of West Antarctica was lost in the Eemian is just as open. In the run drawn here Antarctica adds about 3 m at most, and Greenland 2.7. The Greenland study is a preprint.</li>
+    <li>The climate model makes the Eemian about 1 °C cooler than the present, against the evidence. Between 131,000 and 116,000 years ago one number is therefore added everywhere, so that the world is 1 °C warmer, the middle of the IPCC’s 0.5 to 1.5. It says nothing about seas and ice, which stay grey.</li>
+    <li>From about 53,000 to 41,000 years ago the mapped ice and the sea level do not fit together: up to 50 m of the lower sea is left without ice to explain it. The figure for ice on land follows the sea level, not the ice drawn.</li>
+    <li>The Alps before 119,000 years ago borrow the ice of a later time with a similar sea level. Small ice caps and mountain glaciers of today stay as they are in the Eemian, though many had probably melted.</li>
+    <li>Antarctica is the great unknown of the future. The map draws the middle estimate only. On the High pathway the models span <span id="spanH"></span> of sea level rise by 2300, and single ones go further.</li>
     <li>Do not read an intact West Antarctica on the map as safe. Its collapse lies inside the models’ range on several pathways, ice goes on responding long after 2300, and the maps for High to Low and Medium-Low borrow their pattern from runs of a cooler scenario.</li>
     <li>On several pathways the Antarctic runs behind the maps lose hardly any ice in their median. The amounts drawn come from SLEIP, so the pattern there is the part to trust least.</li>
     <li>Flooded means lower than the projected sea, on ground known to the metre and averaged over 1 km. Dikes, tides, storms, sinking ground and regional differences of the sea are left out. Near Greenland and Antarctica the sea would in fact rise less, or fall.</li>
@@ -345,7 +358,7 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
     <li>The marks along the time slider are the ice sheet model’s steps. A date read between them is an interpolation.</li>
     <li>Shorelines can be wrong by centuries, and by tens of kilometres on flat shelves: sediment, erosion, river deltas and tides are not included.</li>
     <li>As a test, the land bridges here break about 11,250 years ago at the Bering Strait, 9,750 between Britain and the continent, 10,250 between Australia and New Guinea. The first fits the usual dates; the other two come roughly a thousand years early.</li>
-    <li>Reconstructions differ. ICE-7G puts the sea about 115 m lower 21,000 years ago and about 130 m lower at its lowest, 26,000 years ago, before this timeline starts.</li>
+    <li>Reconstructions differ. ICE-7G puts the sea about 115 m lower 21,000 years ago and about 130 m lower at its lowest, 26,000 years ago. The older part of this timeline follows another curve and has some 123 m then.</li>
     <li>The simulated Alpine ice covers about as much ground 21,000 years ago as the mapped ice, but only about 70 percent of it is the same ground. It is also thicker than the traces on the mountains suggest.</li>
     <li>ICE-NADI-1 is published as a preprint, and its reviewers have asked for major changes. It is used because it fits the mapped edges, and because at Arviat, on Hudson Bay, it comes closer to the dated shorelines than ICE-7G. It has less ice, which would leave the sea 17 m higher 21,000 years ago, so its ground is shifted to ICE-7G’s sea level.</li>
     <li>The mapped edges and the models share about 90 percent of their ice 21,000 years ago. In northern Europe that falls to about 60 percent from 15,000 to 11,000 years ago, when the model keeps more ice than the maps. Both maps also give a smallest and a largest extent, which are not shown.</li>
@@ -358,6 +371,7 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
     <h3>Sources</h3>
     <p>Pathways: <a href="https://gmd.copernicus.org/articles/19/2627/2026/">van Vuuren and others</a> (2026) Geosci. Model Dev. 19, 2627. Warming: <a href="https://zenodo.org/records/23875147">MAGICC 7.6 runs</a> of the CMIP7 pathways, CC BY 4.0. Measured temperature: <a href="https://www.metoffice.gov.uk/hadobs/hadcrut5/">HadCRUT.5.1.0.0</a>, British Crown Copyright, Met Office, Open Government Licence v3.</p>
     <p>Future sea level: <a href="https://zenodo.org/records/25379256">SLEIP</a>, CC BY 4.0, and its <a href="https://egusphere.copernicus.org/preprints/2026/egusphere-2026-3874/">preprint</a>. Antarctica: <a href="https://zenodo.org/records/24238754">Lin and others</a>, CC BY 4.0, from the ISMIP6 runs to 2300 (Seroussi and others 2024). Greenland: <a href="https://arcticdata.io/data/10.18739/A2VX0651F/">GrISLENS</a>, <a href="https://tc.copernicus.org/articles/19/3749/2025/">Verjans and others</a> (2025) The Cryosphere 19, 3749; <a href="https://doi.org/10.18739/A2F76668X">PISM runs</a>, Aschwanden and others (2019) Science Advances 5. All put on new grids and combined here.</p>
+    <p>Before 21,000 years ago. Ice outlines: <a href="https://doi.org/10.1038/s41467-019-11601-2">Batchelor and others</a> (2019) Nature Communications 10, 3713, <a href="https://osf.io/7jen3/">data</a> (no licence stated). Simulated northern ice: Scherrenberg and others (2024), <a href="https://zenodo.org/records/11634769">data</a>. Greenland: Larson and others (2026), preprint, <a href="https://zenodo.org/records/23483289">data</a>. Antarctica: <a href="https://zenodo.org/records/15811336">GSM histories</a>, run nn60057. Vegetation and climate: Krapp and others (2021) Scientific Data 8, <a href="https://zenodo.org/records/24906555">data</a>. These four CC BY 4.0, changed and combined here. Sea level: <a href="https://doi.org/10.5194/cp-12-1-2016">Spratt and Lisiecki</a> (2016) Climate of the Past 12, from NOAA, read in December 2026; for the Eemian <a href="https://doi.org/10.1038/s41467-019-12874-3">Rohling and others</a> (2019) and the coral dates it draws on. Dates of the green Saharas: Grant and others (2016) Quat. Sci. Rev. The ice core: Wolff and others (2025).</p>
     <p>Ice sheets and sea level: ICE-7G_NA (VM7), W. R. Peltier, University of Toronto; Roy and Peltier (2015) Geophys. J. Int. 201, (2017) 210, (2018) Quat. Sci. Rev. 183.</p>
     <p>North America: <a href="https://zenodo.org/records/24204118">ICE-NADI-1</a>, Lucas, Kodama, Pico, Stoker, Lesnek and Dalton (2026), preprint, EGUsphere 2026-4374, CC BY 4.0, averaged to one degree and joined to ICE-7G.</p>
     <p>Antarctica, picture: <a href="https://lima.usgs.gov/">Landsat Image Mosaic of Antarctica</a>, USGS, NASA, British Antarctic Survey and NSF, public domain. Ice: <a href="https://doi.org/10.1594/PANGAEA.909728">PISM ensemble</a>, best-fit run, Albrecht, Winkelmann and Levermann (2020) The Cryosphere 14, 633–656, CC BY 4.0. Grounding lines and thickness: traced from Fig. 2 of the <a href="https://doi.org/10.1016/j.quascirev.2014.06.025">RAISED Consortium</a>, Bentley and others (2014) Quat. Sci. Rev. 100, 1–9, CC BY 3.0; changed from the original.</p>
@@ -375,6 +389,6 @@ body.on:not(.ready) #time-bar .sea { animation: wait 1.2s ease-in-out infinite a
 
 <p id="slow">Still loading. The connection seems slow.</p>
 <script>window.__meta = fetch('data/meta.json', { cache: 'no-cache' }).then(r => r.json()); window.__fut = fetch('data/future.json', { cache: 'no-cache' }).then(r => r.json()); addEventListener('unhandledrejection', () => { if (!document.body.classList.contains('on')) { const p = document.getElementById('slow'); p.style.animation = 'none'; p.textContent = 'The globe could not load. Please check the connection and reload.'; } });</script>
-<script type="module" src="viewer.js?v=202612270900"></script>
+<script type="module" src="viewer.js?v=202612281200"></script>
 </body>
 </html>
