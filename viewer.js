@@ -466,6 +466,8 @@ function stepFly(dt) {
 const stopSpin = () => { spin = false; $('tSpin').setAttribute('aria-pressed', 'false'); };
 const pts = new Map(); let grab = null, moved = 0, pinch = null;
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('selectstart', e => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (pts.size || !t?.closest('.p-body')) e.preventDefault(); });      // Safari on the iPad otherwise turns some drags into Select All
+canvas.addEventListener('pointerdown', () => getSelection()?.removeAllRanges());
 canvas.addEventListener('pointerdown', e => {
   capture(canvas, e); pts.set(e.pointerId, [e.clientX, e.clientY]); fly = null; stopSpin(); moved = 0;
   if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]) }; grab = null; return; }

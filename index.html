@@ -25,7 +25,7 @@
   color-scheme: dark;
 }
 *, *::before, *::after { box-sizing: border-box; }
-html, body { height: 100%; }
+html, body { height: 100%; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }      /* a drag on the globe must not select the page; text in the panels can still be copied */
 body { margin: 0; background: var(--night); color: var(--ink); font: 400 14px/1.5 var(--f-ui); overflow: hidden; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 #stage { position: fixed; inset: 0; } #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -94,7 +94,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 @keyframes in { from { opacity: 0; transform: translateY(-8px) scale(.985); } }
 .p-head { display: flex; align-items: center; justify-content: space-between; padding: 15px 12px 8px 20px; } .p-head h2 { font-size: 18px; font-weight: 600; letter-spacing: -.015em; }
 .x { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); } .x:hover { background: var(--hover); color: var(--ink); }
-.p-body { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; padding: 0 20px 18px; }
+.p-body { -webkit-user-select: text; user-select: text; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; padding: 0 20px 18px; }
 .p-body h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 600; } .p-body h3:first-child { margin-top: 2px; }
 .p-body p, .p-body li { color: var(--ink-2); } .p-body p + p { margin-top: 9px; } .p-body ul { margin: 0; padding-left: 18px; } .p-body li { margin: 5px 0; }
 .item { width: calc(100% + 20px); margin-inline: -10px; min-height: 52px; padding: 7px 10px; border-radius: 14px; display: flex; align-items: center; gap: 12px; text-align: left; font-weight: 500; transition: background .15s; } .item:hover { background: var(--hover); }
@@ -258,6 +258,6 @@ body:not(.show-labels) .label { display: none; }
 
 <div id="loading"><div class="load-in"><p class="load-place">EarthLab</p><div class="load-bar"><i id="loadBar"></i></div><p id="loadMsg">Loading the Earth</p></div></div>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
-<script type="module" src="viewer.js?v=202612241600"></script>
+<script type="module" src="viewer.js?v=202612242100"></script>
 </body>
 </html>
