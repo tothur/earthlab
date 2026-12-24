@@ -1,7 +1,7 @@
 # EarthLab
 
-The Earth's ice and coastlines from 21,000 years ago to today, on a globe that zooms to 1 km.
-Stage 1 of a planned atlas (then: climate and vegetation, people, the future, the Carpathian Basin).
+The Earth's ice, coastlines, vegetation and climate from 21,000 years ago to today, on a globe that zooms to 1 km.
+Stages 1 and 2 of a planned atlas (then: people, the future, the Carpathian Basin).
 
 Test version: https://tothur.github.io/earthlab/ (not listed in search engines while the terms of ICE-7G are unclear, see below)
 
@@ -9,13 +9,18 @@ Run locally: `python3 -m http.server 8770 --directory earthlab`, then http://loc
 
 - `index.html`, `viewer.js`, `story.js`: the viewer (three.js 0.160 from a CDN). `story.js` holds stages, names, views and stories.
 - `data/`: what the viewer loads. `raw/`: inputs and working grids, not for publishing.
-- `pipeline/fetch.sh` downloads the inputs (4 GB), `pipeline/build.sh` builds `data/`; every script explains its method at the top.
+- `pipeline/fetch.sh` downloads the inputs (5.3 GB), `pipeline/build.sh` builds `data/`; every script explains its method at the top.
 - `tests/test_flood.py` checks the flood fill; `pipeline/check.py` compares land bridges and areas with published values.
 
 ## How it works
 Every pixel combines a fixed 1 km tile (ground, the level at which the ocean gets in, today's ice, colour) with three moving
 1 degree fields from ICE-7G, in North America ICE-NADI-1 (and, for the great northern ice sheets, mapped edges on a 6 km grid): change of ground against sea, ice thickness, signed distance to the ice margin. The shader decides
 land, sea, lake or ice, so time moves without loading anything. `stateAt` in `viewer.js` mirrors the shader for the click panel.
+
+Vegetation, land colour, temperature and rain are further 1 degree fields (`pipeline/evidence.py`, `pipeline/vegetation.py`): today's natural
+vegetation, changed where models or pollen say so. `python pipeline/vegetation.py test` hides pollen sites in 5 degree blocks and scores the map on
+them, against "nothing ever changed" and the models alone; the numbers go into `data/meta.json` and the About panel. Traps in the inputs: the pollen
+table (Biomization, table 4) has its latitude and longitude headings swapped, and the "gridded" runs of Li et al. exist only at grid cells with pollen.
 
 ## Data and licences
 | Input | Use | Terms |
@@ -26,6 +31,10 @@ land, sea, lake or ice, so time moves without loading anything. `stateAt` in `vi
 | DATED-1, Hughes et al. 2016, [PANGAEA 848117](https://doi.org/10.1594/PANGAEA.848117) | mapped ice edges, northern Europe | CC BY 3.0 |
 | Seguinot et al. 2018, [Zenodo 7802275](https://doi.org/10.5281/zenodo.7802275) | Alpine icefield | CC BY 4.0 |
 | GLACIMONTIS, Lima et al. 2026, [Zenodo 15600659](https://doi.org/10.5281/zenodo.15600659) | mapped mountain glaciers | CC BY 4.0; cite the original studies when using single ranges |
+| Beyer, Krapp & Manica 2020, pastclim version, [Zenodo 7388091](https://zenodo.org/records/7388091) | vegetation changes, rain | CC BY 4.0 |
+| Li, Dallmeyer & Herzschuh 2026, [Zenodo 24688429](https://zenodo.org/records/24688429) | pollen sites (LegacyPollen 2.0), six model runs, natural vegetation of today | CC BY 4.0 |
+| Ellsworth et al. 2026, [Zenodo 25425537](https://zenodo.org/records/25425537): HadCM3 run of Hopcroft & Valdes 2022 | green Sahara | CC BY 4.0 |
+| LGMR, Osman et al. 2021, [NOAA 33112](https://www.ncei.noaa.gov/access/paleo-search/study/33112) | temperature and its spread | public domain according to data.gov; cite the paper |
 | ETOPO 2022, NOAA NCEI | elevation | US government data |
 | Blue Marble Next Generation, NASA | land colour | NASA imagery, credit requested |
 | Yale Bright Star Catalogue; NASA SVS Deep Star Maps 2020 | sky | as in the Chicxulub viewer |
@@ -34,4 +43,5 @@ land, sea, lake or ice, so time moves without loading anything. `stateAt` in `vi
 See "About" in the viewer. The edges of the North American and Eurasian ice sheets are mapped (`pipeline/margins.py`), but thickness, ground and sea
 stay those of the models, ICE-NADI-1 in North America (shifted to the sea level of ICE-7G) and ICE-7G elsewhere; Greenland, Iceland, Patagonia and Antarctica keep its rounded edges. The Alpine icefield is a simulation (Seguinot et al. 2018, CC BY 4.0) whose edge differs from the mapped one;
 the other mountain glaciers are mapped maximum extents (GLACIMONTIS, CC BY 4.0) of different ages, without a retreat. No sea ice,
-no ice-dammed lakes, no erosion or sediment, today's land colours at all times.
+no ice-dammed lakes, no erosion or sediment. Vegetation: only 52 to 65 % of hidden pollen sites are right between 16 and 12 ka (51 to 59 % if nothing
+had changed), about the same as "no change" since 11 ka outside North Africa, 52 % at 21 ka. The green Sahara before 10 ka is an estimate. No farming yet.

@@ -1,12 +1,12 @@
 // Stages of the time column, map names, views and stories.  Times in thousands of years ago.
 export const STAGES = [
-  { name: 'The ice at its height', short: 'Glacial maximum', from: 21, to: 18, c: '#8fb3c9', text: 'Ice up to about four kilometres thick lies over Canada, and another sheet reaches from Scandinavia over the Barents Sea. So much water is locked up in them that the sea stands more than 100 metres lower. The Alps are buried up to their highest ridges. Britain is a corner of Europe, Siberia and Alaska are one land, and you could walk from Thailand to Java.' },
-  { name: 'The ice begins to yield', short: 'First retreat', from: 18, to: 14.7, c: '#7fa5b8', text: 'The margins draw back, slowly at first. The sea rises by only a few metres in a thousand years, but the shelves are so flat that shorelines already move a long way inland.' },
-  { name: 'Sudden warmth, rising sea', short: 'Meltwater pulse', from: 14.7, to: 12.9, c: '#c79a62', text: 'Northern lands warm abruptly. In the meltwater pulse that follows, this model raises the sea by about 20 metres between 14,500 and 14,000 years ago. The Sunda shelf breaks up into islands, and the ice over the Barents Sea is gone.' },
-  { name: 'The cold returns', short: 'Younger Dryas', from: 12.9, to: 11.7, c: '#94a9b6', text: 'For some 1,200 years much of the north falls back into cold. The ice sheets pause, and the sea rises more slowly.' },
-  { name: 'The great melt', short: 'Early Holocene', from: 11.7, to: 8.2, c: '#b9a55e', text: 'The present warm period begins. The Scandinavian ice sheet disappears, the Bering land bridge drowns, and Doggerland, the plain between Britain and the continent, shrinks to an island.' },
-  { name: 'The last of the great ice sheets', short: 'Hudson Bay opens', from: 8.2, to: 6, c: '#96a45c', text: 'The sea enters Hudson Bay and the remains of the North American ice sheet melt away around it. The land there, pressed down by the ice for tens of thousands of years, starts to rise; it still does.' },
-  { name: 'Coasts much like ours', short: 'Late Holocene', from: 6, to: 0, c: '#6f8f5a', text: 'From here on the sea changes by only a few metres. The coasts that still move most are those rising where the ice used to be, around Hudson Bay and the Gulf of Bothnia.' },
+  { name: 'The ice at its height', short: 'Glacial maximum', from: 21, to: 18, c: '#8fb3c9', text: 'Ice up to about four kilometres thick lies over Canada, and another sheet reaches from Scandinavia over the Barents Sea. So much water is locked up in them that the sea stands more than 100 metres lower. The Alps are buried up to their highest ridges. Britain is a corner of Europe, Siberia and Alaska are one land, and you could walk from Thailand to Java. The world is about 7 °C colder, and treeless tundra and steppe replace much of Europe’s forest.' },
+  { name: 'The ice begins to yield', short: 'First retreat', from: 18, to: 14.7, c: '#7fa5b8', text: 'The margins draw back, slowly at first. The sea rises by only a few metres in a thousand years, but the shelves are so flat that shorelines already move a long way inland. The Sahara is as dry as today, or drier.' },
+  { name: 'Sudden warmth, rising sea', short: 'Meltwater pulse', from: 14.7, to: 12.9, c: '#c79a62', text: 'Northern lands warm abruptly. In the meltwater pulse that follows, this model raises the sea by about 20 metres between 14,500 and 14,000 years ago. The Sunda shelf breaks up into islands, and the ice over the Barents Sea is gone. Rain returns to the southern Sahara, and trees begin to spread north through Europe.' },
+  { name: 'The cold returns', short: 'Younger Dryas', from: 12.9, to: 11.7, c: '#94a9b6', text: 'For some 1,200 years much of the north falls back into cold. The ice sheets pause, and the sea rises more slowly. In northwestern Europe open land wins back ground, and the African rains weaken.' },
+  { name: 'The great melt', short: 'Early Holocene', from: 11.7, to: 8.2, c: '#b9a55e', text: 'The present warm period begins. The Scandinavian ice sheet disappears, the Bering land bridge drowns, and Doggerland, the plain between Britain and the continent, shrinks to an island. Grassland and savanna cover much of the Sahara, and forests return to Europe.' },
+  { name: 'The last of the great ice sheets', short: 'Hudson Bay opens', from: 8.2, to: 6, c: '#96a45c', text: 'The sea enters Hudson Bay and the remains of the North American ice sheet melt away around it. The land there, pressed down by the ice for tens of thousands of years, starts to rise; it still does. Around 6,000 years ago the rains leave the Sahara, and it begins to turn back into desert.' },
+  { name: 'Coasts much like ours', short: 'Late Holocene', from: 6, to: 0, c: '#6f8f5a', text: 'From here on the sea changes by only a few metres. The coasts that still move most are those rising where the ice used to be, around Hudson Bay and the Gulf of Bothnia. The Sahara is a desert again. Farmers clear more and more forest, which this map does not show yet.' },
 ];
 
 export const PLACES = [
@@ -42,10 +42,15 @@ export const PLACES = [
   { name: 'New Guinea', lon: 142, lat: -5.8, max: 9000 },
   { name: 'Borneo', lon: 114, lat: 0.8, max: 9000 },
   { name: 'Sahara', lon: 10, lat: 23.5, min: 2500 },
+  { name: 'Sahel', lon: 6, lat: 13.8, max: 7000 },
+  { name: 'Congo Basin', lon: 22, lat: -1, max: 9000 },
+  { name: 'Amazon', lon: -62, lat: -4, max: 11000 },
   { name: 'Alaska', lon: -153, lat: 65, max: 9000 },
 ];
 
 export const STORIES = [
+  { name: 'The Sahara turns green, and dries out', lon: 8, lat: 19, km: 7600, from: 15.5, to: 3, speed: 0.9 },
+  { name: 'Forests return to Europe', lon: 15, lat: 50, km: 4600, from: 16, to: 8, speed: 0.6 },
   { name: 'Britain becomes an island', lon: 2.2, lat: 53.8, km: 2300, from: 14, to: 6, speed: 0.45 },
   { name: 'The Bering land bridge drowns', lon: -170, lat: 64.5, km: 4300, from: 16, to: 9, speed: 0.45 },
   { name: 'Sundaland breaks into islands', lon: 110, lat: 3, km: 6200, from: 20, to: 7, speed: 0.8 },
@@ -55,6 +60,7 @@ export const STORIES = [
 ];
 
 export const VIEWS = [
+  { name: 'Sahara', lon: 10, lat: 20, km: 6400 },
   { name: 'Alps', lon: 10.4, lat: 46.5, km: 1150 },
   { name: 'Carpathian Basin', lon: 19.8, lat: 47.1, km: 1500 },
   { name: 'High Asia', lon: 86, lat: 35, km: 5200 },

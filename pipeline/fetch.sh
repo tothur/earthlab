@@ -1,7 +1,7 @@
 #!/bin/bash
-# Download the raw inputs (~4 GB) into earthlab/raw. Resumes partial files; safe to run again.
+# Download the raw inputs (~5.3 GB) into earthlab/raw. Resumes partial files; safe to run again.
 cd "$(dirname "$0")/../raw" || exit 1
-mkdir -p ice7g etopo bluemarble alps glacimontis nadi dated icenadi
+mkdir -p ice7g etopo bluemarble alps glacimontis nadi dated icenadi beyer lgmr pollen sahara
 Z=https://zenodo.org/api/records
 N=https://www.ngdc.noaa.gov/thredds/fileServer/global/ETOPO2022/30s
 P=https://www.atmosp.physics.utoronto.ca/~peltier
@@ -20,4 +20,10 @@ get $Z/7802275/files/alpcyc.1km.epic.pp.ex.1ka.nc/content alps/alpcyc.1km.epic.p
 ( get https://store.pangaea.de/Publications/HughesA-etal_2015/DATED-1_TimeSlices_shp.zip dated/slices.zip 11545303 && unzip -qo dated/slices.zip -d dated/shp ) & i=$!
 get $Z/24204118/files/ICE-NADI-1.nc/content icenadi/ICE-NADI-1.nc 12082056 & j=$!
 get $Z/24204118/files/ICE-NADI-1_paleotopography.nc/content icenadi/ICE-NADI-1_paleotopography.nc 66573425 & k=$!
-r=0; for p in $a $b $c $d $e $g $h $i $j $k; do wait $p || r=1; done; exit $r
+get $Z/7388091/files/Beyer2020_annual_vars_v1.2.2.nc/content beyer/annual.nc 323470733 & l=$!
+L=https://www.ncei.noaa.gov/pub/data/paleo/reconstructions/osman2021
+get $L/LGMR_SAT_climo.nc lgmr/sat.nc 13300222 & m=$!; get $L/LGMR_GMST_climo.nc lgmr/gmst.nc 16027 & n=$!
+( get $Z/24688429/files/Biomization.zip/content pollen/biomization.zip 18401100 && unzip -qo pollen/biomization.zip -d pollen/x ) & o=$!
+( get "$Z/24688429/files/Supplementary%20data.zip/content" pollen/supp.zip 59105307 && unzip -qo pollen/supp.zip -d pollen/x ) & q=$!
+get $Z/25425537/files/xokm.fracPFTs_mm_srf.monthly.nc/content sahara/pft.nc 816972894 & s=$!
+r=0; for p in $a $b $c $d $e $g $h $i $j $k $l $m $n $o $q $s; do wait $p || r=1; done; exit $r

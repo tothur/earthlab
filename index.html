@@ -108,9 +108,15 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .switch { position: relative; width: 42px; height: 26px; margin-left: auto; flex: none; border-radius: 999px; background: rgba(255, 255, 255, .20); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .25); transition: background .2s; } .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); transition: transform .24s var(--ease); }
 [aria-pressed="true"] > .switch { background: #3f9ce0; } [aria-pressed="true"] > .switch::after { transform: translateX(16px); }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; } .keys dt { font-weight: 500; } .keys dd { color: var(--ink-2); }
-.probe { right: auto; left: var(--gap); top: auto; bottom: calc(var(--bar) + 12px); width: min(336px, calc(100% - 2 * var(--gap))); max-height: calc(100% - var(--bar) - 190px); animation-name: up; } @keyframes up { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+.probe { right: auto; left: var(--gap); top: auto; bottom: calc(var(--bar) + 12px); width: min(336px, calc(100% - 2 * var(--gap))); max-height: max(220px, calc(100% - var(--bar) - var(--head, 130px) - 24px)); animation-name: up; } @keyframes up { from { opacity: 0; transform: translateY(8px) scale(.985); } }
 .probe .p-body { font-size: 13px; } .probe .where { color: var(--ink-3); } .probe .p-body h3 { font-size: 15px; margin: 4px 0 1px; } .probe .p-body h3.sub { font-size: 13px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .probe svg:not(.ico) { display: block; width: 100%; height: auto; margin: 11px 0 3px; font: 11px var(--f-ui); overflow: visible; } .probe svg text { fill: var(--ink-3); } .probe ul { list-style: none; padding: 0; margin-top: 5px; } .probe li { margin: 1px 0; } .probe b { font-weight: 600; color: var(--ink); } .probe .note { margin-top: 7px; color: var(--ink-3); font-size: 12.5px; } .probe .mapped { margin-top: 8px; padding-left: 10px; border-left: 2px solid #9fd6ff; }
+
+/* ---- what the map shows ---- */
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 4px; border-radius: 16px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 14px; } .seg button { min-height: 38px; border-radius: 12px; font-weight: 500; font-size: 13px; color: var(--ink-2); } .seg button:hover { background: var(--hover); } .seg button[aria-pressed="true"] { background: rgba(255, 255, 255, .92); color: #0b1420; }
+.sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }
+#legend { margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.4; color: var(--ink-2); } #legend ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; } #legend li { display: flex; align-items: baseline; } #legend .sw { flex: none; } #legend .fine { color: var(--ink-3); margin-top: 5px; }
+.ramp { height: 9px; border-radius: 9px; margin: 6px 0 3px; background: linear-gradient(90deg, #653f9b, #5995ce 25%, #acd3e6 50%, #eeeee9 75%, #e77c45); } .rampt { display: flex; justify-content: space-between; color: var(--ink-3); font-size: 12px; }
 
 /* ---- names on the map ---- */
 .label { position: fixed; left: 0; top: 0; z-index: 1; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity .3s; font-size: 12.5px; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, .95), 0 0 6px rgba(0, 0, 0, .85), 0 0 14px rgba(0, 0, 0, .6); }
@@ -129,7 +135,7 @@ body:not(.show-labels) .label { display: none; }
   .nav { border-radius: 999px; } .nav button { width: 42px; height: 42px; } #zoomIn, #zoomOut { display: none; }
   .time { border-radius: 26px; padding: 11px 14px 6px; gap: 6px 10px; } .play { width: 46px; height: 46px; } .t-now { gap: 11px; } .date b { font-size: 18px; } .date span { font-size: 12.5px; } .figs { gap: 13px; } .figs b { font-size: 14px; } .figs .long { display: none; }
   .col { height: 54px; } .stage { height: 8px; } .stage span { display: none; } .mticks span:not(.keep) { display: none; }
-  .panel { left: var(--gap); right: var(--gap); width: auto; top: auto; bottom: calc(var(--bar) + 8px); max-height: calc(100% - var(--bar) - 130px); animation-name: up; } .probe { max-height: 46%; }
+  .panel { left: var(--gap); right: var(--gap); width: auto; top: auto; bottom: calc(var(--bar) + 8px); max-height: calc(100% - var(--bar) - 130px); animation-name: up; } .probe { max-height: 46%; } .probing #legend { display: none; }
 }
 @media (max-width: 440px) { .figs div + div { display: none; } .brand span { display: inline; } }
 @media (max-height: 520px) { .stages, .moment-foot, .nav, .figs { display: none; } .col { height: 38px; } .moment h1 { font-size: 18px; } .moment { width: auto; padding: 8px 14px; } .panel, .probe { max-height: calc(100% - var(--bar) - 20px); top: auto; bottom: calc(var(--bar) + 8px); } }
@@ -147,8 +153,9 @@ body:not(.show-labels) .label { display: none; }
   <p id="stageText" hidden></p>
   <div class="moment-foot">
     <button class="more" id="more" type="button" aria-expanded="false" aria-controls="stageText">About this moment<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
-    <button class="key" id="keyBtn" type="button" title="What is modelled, and what observed"><span class="tag mod" id="keyTag">modelled ice</span></button>
+    <button class="key" id="keyBtn" type="button" title="What is modelled, and what observed"><span class="tag mod" id="keyTag">reconstructed</span></button>
   </div>
+  <div id="legend" hidden></div>
 </header>
 
 <nav class="tools glass" aria-label="Panels">
@@ -169,7 +176,7 @@ body:not(.show-labels) .label { display: none; }
     <button class="play" id="play" type="button" aria-label="Play" title="Play (P)"><svg viewBox="0 0 20 20" id="playIcon"><path d="M5 3l12 7-12 7z"/></svg></button>
     <div class="date"><b id="time"></b><span id="clock"></span></div>
   </div>
-  <div class="figs"><div><b id="nSea"></b><span>sea level</span></div><div><b id="nIce"></b><span>ice<span class="long"> on land</span></span></div></div>
+  <div class="figs"><div><b id="nSea"></b><span>sea level</span></div><div><b id="nTemp"></b><span><span class="long">global </span>temperature</span></div><div><b id="nIce"></b><span>ice<span class="long"> on land</span></span></div></div>
   <div class="track">
     <div class="stages" id="stages"></div>
     <div class="col" id="col" role="slider" tabindex="0" aria-label="Time, from 21,000 years ago to today" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0">
@@ -189,12 +196,15 @@ body:not(.show-labels) .label { display: none; }
 <aside class="panel glass" id="layers" hidden aria-label="Layers">
   <div class="p-head"><h2>Layers</h2><button class="x" type="button" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
   <div class="p-body">
+    <div class="seg" id="showSeg" role="group" aria-label="What the map shows"><button type="button">As it looked</button><button type="button">Vegetation</button><button type="button">Temperature</button></div>
+    <div class="layer"><button id="tVeg" type="button" aria-pressed="true">Land in the colours of its time <span class="tag mod">reconstructed</span><i class="switch" aria-hidden="true"></i></button><p>Starts from today’s natural vegetation and changes it where models or pollen say it was different, in cells of about 110 km. The colours are those that vegetation has from space in July today; the fine detail is today’s satellite picture. Off: today’s colours.</p></div>
+    <div class="layer"><button id="tDots" type="button" aria-pressed="false">Pollen sites <span class="tag obs">evidence</span><i class="switch" aria-hidden="true"></i></button><p>3,455 lakes, bogs and other sites, coloured by the vegetation in their pollen, every 500 years. Tap one for its story.</p></div>
+    <div class="layer"><div>Temperature <span class="tag mod">reconstructed</span></div><p>Yearly average near the ground, from proxies and a climate model combined (LGMR). Over the ice sheets it includes the cold of their height.</p></div>
     <div class="layer"><div>Ice sheets and sea level <span class="tag mod">modelled</span></div><p>ICE-7G, fitted to old shorelines and to how the land still rises; in North America ICE-NADI-1, a newer model made for the mapped edges. Cells of about 110 km, every 500 years. <span id="stepNote"></span></p></div>
     <div class="layer"><div>Edges of the great ice sheets <span class="tag map">mapped</span></div><p>North America every 500 years, northern Europe every 1,000, drawn from moraines and dated finds. The thickness inside them is the model’s. Greenland, Iceland, Patagonia and Antarctica still have the model’s rounded edges.</p></div>
     <div class="layer"><div>Alpine icefield <span class="tag mod">modelled</span></div><p>A simulation at 1 km, every 1,000 years. Its edge and the mapped one, the thin line, differ in places.</p></div>
     <div class="layer"><button id="tMtn" type="button" aria-pressed="true">Mountain glaciers <span class="tag map">mapped</span><i class="switch" aria-hidden="true"></i></button><p>Frosted areas: each range’s largest known extent between 57,000 and 14,000 years ago. The ranges did not peak together; in eastern Siberia it was often 40,000 years ago or more. The maps do not show the melting, so this layer simply fades out between 18,000 and 14,000 years ago.</p></div>
     <div class="layer"><div>Shape of the land <span class="tag obs">observed</span></div><p>Today’s elevation and seafloor at 1 km, moved up and down by the model. Erosion and sediment since then are left out.</p></div>
-    <div class="layer"><div>Colour of the land <span class="tag no">not of the time</span></div><p>Today’s July satellite colours. Past vegetation and deserts are not shown yet.</p></div>
     <div class="layer"><button id="tCoast" type="button" aria-pressed="true">Today’s coastline<i class="switch" aria-hidden="true"></i></button></div>
     <div class="layer"><button id="tLabels" type="button" aria-pressed="true">Place names<i class="switch" aria-hidden="true"></i></button></div>
     <div class="layer"><button id="tSpin" type="button" aria-pressed="true">Turn the globe slowly<i class="switch" aria-hidden="true"></i></button></div>
@@ -205,15 +215,22 @@ body:not(.show-labels) .label { display: none; }
 <aside class="panel glass" id="about" hidden aria-label="About and sources">
   <div class="p-head"><h2>About EarthLab</h2><button class="x" type="button" aria-label="Close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
   <div class="p-body">
-    <p>The Earth’s ice and coastlines from 21,000 years ago to today. This is the first part of a planned atlas; climate, vegetation, people and the future are not in it yet.</p>
+    <p>The Earth’s ice, coastlines, vegetation and climate from 21,000 years ago to today. These are the first two parts of a planned atlas; people and the future are not in it yet.</p>
     <h3>Moving around</h3>
     <dl class="keys"><dt>Drag</dt><dd>move the map</dd><dt>Scroll, pinch</dt><dd>zoom</dd><dt>Right-drag, Shift-drag</dt><dd>turn and, close up, tilt</dd><dt>Click, tap</dt><dd>this place through time</dd><dt>P or Space</dt><dd>play or pause</dd><dt>[ and ]</dt><dd>a thousand years back or on</dd><dt>W A S D, Z X</dt><dd>move, zoom</dd><dt>Q E, R F</dt><dd>turn, tilt</dd></dl>
     <h3>How it is made</h3>
     <p>Two models, ICE-NADI-1 for North America and ICE-7G for the rest of the world, give the thickness of the ice, and how far the ground stood above or below the sea of the time, on a one-degree grid every 500 years. That change is added to today’s elevation at 1 km, and wherever the result is below zero and the ocean can reach it, there is sea. Between two steps everything is interpolated, and ice margins move rather than fade.</p>
     <p>In North America and northern Europe the edge of the ice comes from maps instead (NADI-1 and DATED-1, their best estimates). The model’s thickness is brought down to that edge with the steep profile of a real ice sheet; where the map has ice and the model has none, the thickness is only that profile.</p>
     <p>Low ground behind a barrier, such as the Caspian or the Dead Sea, stays dry. Large basins of today’s sea that were cut off, such as the Black Sea, are drawn as lakes filled to their outlet; the true level of these lakes is debated. Shallower ones, such as the lake in the Gulf of Carpentaria, are left dry.</p>
+    <p>The vegetation starts from a map of today’s natural vegetation, without farms and towns. Models may only change it: the global model run of Beyer and others, and, near the cells they are published for, six runs collected by Li and others. In North Africa a separate model run with a green Sahara takes their place. Then each pollen site pulls the map around it, within some 300 km and at similar heights, towards what its pollen shows.</p>
+    <p>That Saharan run begins 10,000 years ago. Before it, the greening is an estimate: it is faded in from 15,000 years ago, set back during the Younger Dryas, and complete by 11,000, following published dates for the African Humid Period.</p>
     <h3>How far to trust it</h3>
-    <ul><li>The marks along the time slider are the ice sheet model’s steps. A date read between them is an interpolation.</li>
+    <ul><li id="vegTest"></li>
+    <li>Pollen travels, and trees make more of it than grass does, so pollen tends to overstate forest. Even today it disagrees with the map of natural vegetation at about a fifth of the sites.</li>
+    <li>The Saharan run is too dry in the east, around Egypt and Sudan; pollen sites there correct it only nearby. It ends the green Sahara fairly quickly, about 6,000 years ago. A study from 2026 finds a more gradual end in the pollen.</li>
+    <li>At the glacial maximum the global model turns much of the Amazon and Congo forest into open woodland. Almost no pollen sites can check that: one in the lowland Amazon, two in the African forest.</li>
+    <li>Farming is not in yet: before today, cleared land appears as natural vegetation, and fields return only in the last 500 years of the timeline.</li>
+    <li>The marks along the time slider are the ice sheet model’s steps. A date read between them is an interpolation.</li>
     <li>Shorelines can be wrong by centuries, and by tens of kilometres on flat shelves: sediment, erosion, river deltas and tides are not included.</li>
     <li>As a test, the land bridges here break about 11,250 years ago at the Bering Strait, 9,750 between Britain and the continent, 10,250 between Australia and New Guinea. The first fits the usual dates; the other two come roughly a thousand years early.</li>
     <li>Reconstructions differ. ICE-7G puts the sea about 115 m lower 21,000 years ago and about 130 m lower at its lowest, 26,000 years ago, before this timeline starts.</li>
@@ -223,13 +240,16 @@ body:not(.show-labels) .label { display: none; }
     <li>The ground and sea still follow the model, so where a map has lost ice that the model keeps, the land beside the edge lies too low, and some of the water there may be wrong.</li>
     <li>Mapped edges, Alpine and mountain ice do not change the figures: sea level and ice volume are those of ICE-7G alone, for the whole world. The ice drawn in North America is about 6 million km³ less than in that figure.</li></ul>
     <h3>Not shown</h3>
-    <p>Sea ice; lakes dammed by the ice; past vegetation; seasons, clouds and night. The drowned shelves are given the colour of the nearest land today.</p>
+    <p>Sea ice; lakes dammed by the ice; the lakes of the green Sahara; farming and cities; seasons, clouds and night. The drowned shelves are given the vegetation and colour of the nearest land.</p>
     <h3>Sources</h3>
     <p>Ice sheets and sea level: ICE-7G_NA (VM7), W. R. Peltier, University of Toronto; Roy and Peltier (2015) Geophys. J. Int. 201, (2017) 210, (2018) Quat. Sci. Rev. 183.</p>
     <p>North America: <a href="https://zenodo.org/records/24204118">ICE-NADI-1</a>, Lucas, Kodama, Pico, Stoker, Lesnek and Dalton (2026), preprint, EGUsphere 2026-4374, CC BY 4.0, averaged to one degree and joined to ICE-7G.</p>
     <p>Ice edges, North America: <a href="https://doi.org/10.5281/zenodo.8161764">NADI-1</a>, Dalton and others (2023) Quat. Sci. Rev., CC BY 4.0. Northern Europe: <a href="https://doi.org/10.1594/PANGAEA.848117">DATED-1</a>, Hughes, Gyllencreutz, Lohne, Mangerud and Svendsen (2016) Boreas 45, 1–45, CC BY 3.0. Both turned into grids of 6 km.</p>
     <p>Alps: Seguinot, Ivy-Ochs, Jouvet, Huss, Funk and Preusser (2018) The Cryosphere 12, 3265–3285; <a href="https://doi.org/10.5281/zenodo.7802275">data</a>, CC BY 4.0, resampled.</p>
     <p>Mountain glaciers: <a href="https://doi.org/10.5281/zenodo.15600659">GLACIMONTIS</a>, Lima, Dulfer, Hughes, Margold, Barr, Laabs and Flantua (2026) Scientific Data, CC BY 4.0, turned into a grid. It brings together the reconstructions of some 200 studies, listed in the database.</p>
+    <p>Vegetation and rain: <a href="https://zenodo.org/records/7388091">Beyer, Krapp and Manica</a> (2020) Scientific Data 7, 236, in the pastclim version, CC BY 4.0. Pollen, six model runs and the map of natural vegetation (after Ramankutty and Foley 1999): <a href="https://zenodo.org/records/24688429">Li, Dallmeyer and Herzschuh</a> (2026), CC BY 4.0; pollen from LegacyPollen 2.0, which draws on Neotoma and its data contributors.</p>
+    <p>Green Sahara: model run by <a href="https://iopscience.iop.org/article/10.1088/1748-9326/ac7c2b">Hopcroft and Valdes</a> (2022) Environ. Res. Lett., data from <a href="https://zenodo.org/records/25425537">Ellsworth and others</a> (2026), CC BY 4.0. Its dates before 10,000 years ago: Shanahan and others (2015) Nature Geoscience; Holmes and Hoelzmann (2017). A gradual end: <a href="https://egusphere.copernicus.org/preprints/2026/egusphere-2026-2587/">Claussen and others</a> (2026), preprint.</p>
+    <p>Temperature: <a href="https://www.ncei.noaa.gov/access/paleo-search/study/33112">LGMR</a>, Osman, Tierney, Zhu, Tardif, Hakim, King and Poulsen (2021) Nature 599, 239–244, from NOAA. All of these were combined and put on one-degree cells here.</p>
     <p>Elevation: NOAA NCEI, ETOPO 2022. Colour: NASA Earth Observatory, Blue Marble Next Generation, July 2004. Stars: Yale Bright Star Catalogue. Milky Way: NASA/GSFC Scientific Visualization Studio, Deep Star Maps 2020 (Gaia DR2: ESA/Gaia/DPAC).</p>
   </div>
 </aside>
@@ -238,6 +258,6 @@ body:not(.show-labels) .label { display: none; }
 
 <div id="loading"><div class="load-in"><p class="load-place">EarthLab</p><div class="load-bar"><i id="loadBar"></i></div><p id="loadMsg">Loading the Earth</p></div></div>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
-<script type="module" src="viewer.js?v=202612241242"></script>
+<script type="module" src="viewer.js?v=202612241600"></script>
 </body>
 </html>
