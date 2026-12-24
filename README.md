@@ -56,8 +56,8 @@ year only and three end in 2100, so each is interpolated before averaging.
 | SLEIP phase 1, CMIP7 pathways, [Zenodo 25379256](https://zenodo.org/records/25379256) | future sea level and its parts | CC BY 4.0; the paper is a preprint |
 | MAGICC 7.6 runs of the CMIP7 pathways, [Zenodo 23875147](https://zenodo.org/records/23875147) | future warming | CC BY 4.0; not reviewed |
 | Lin et al., ISMIP6-2300 statistics, [Zenodo 24238754](https://zenodo.org/records/24238754) | where Antarctica thins | CC BY 4.0 |
-| GrISLENS, Verjans et al. 2025, [Arctic Data Center](https://arcticdata.io/data/10.18739/A2VX0651F/) | where Greenland thins, to 2203 | see the record; cite the paper |
-| PISM Greenland, Aschwanden et al. 2019, [Arctic Data Center](https://doi.org/10.18739/A2F76668X) | where Greenland thins, further on | see the record; cite the paper |
+| GrISLENS, Verjans et al. 2025, [Arctic Data Center](https://arcticdata.io/data/10.18739/A2VX0651F/) | where Greenland thins, to 2203 | public domain (CC0); cite the paper |
+| PISM Greenland, Aschwanden et al. 2019, [Arctic Data Center](https://doi.org/10.18739/A2F76668X) | where Greenland thins, further on | public domain (CC0); cite the paper |
 | HadCRUT.5.1.0.0, Met Office | measured warming | Open Government Licence v3 |
 | ETOPO 2022, NOAA NCEI | elevation | US government data |
 | Blue Marble Next Generation, NASA | land colour | NASA imagery, credit requested |
