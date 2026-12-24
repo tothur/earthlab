@@ -1,4 +1,4 @@
-"""ICE-7G_NA (VM7) -> the moving part of the scene, on the model's own 1 degree grid.
+"""ICE-7G_NA (VM7), with ICE-NADI-1 in North America -> the moving part of the scene, on the model's own 1 degree grid.
 
 Per time step (21 ... 0 ka, every 500 years), three fields:
   dB  change of the solid ground relative to the sea at that time, against today (m): sea level and rebound together
@@ -10,14 +10,19 @@ mixed: some cells hold the ice surface, others the seafloor.  Both readings are 
 the smooth field around it is kept.  The cells that fit neither way (mostly the Antarctic grounding lines) are filled from
 their neighbours; their number is printed and kept in meta.
 
+In North America the fields are those of ICE-NADI-1 (Lucas et al. 2026, preprint), averaged from 0.35 to 1 degree and joined to
+ICE-7G over some 6 degrees.  Its smaller ice sheet leaves the sea up to 24 m higher than ICE-7G does; that difference, the mean over
+the low-latitude deep ocean, is taken off, so that sea level is ICE-7G's everywhere.  The figures in "series" are ICE-7G's alone.
+
 Fields are stored as cubic B-spline coefficients: the viewer's smooth interpolation then passes through the model's values.
 Writes data/coarse.webp (43 rows of tiles, see meta) and the "coarse" and "series" parts of data/meta.json.
 usage: python pipeline/coarse.py
 """
 import gzip, json, os
 import numpy as np, netCDF4 as nc
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy.ndimage import spline_filter1d, median_filter, distance_transform_edt, gaussian_filter
+from scipy.interpolate import RegularGridInterpolator
 from scipy.spatial import cKDTree
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -80,6 +85,32 @@ def coeffs(a):
     return spline_filter1d(a, 3, axis=0, mode="mirror")
 
 
+# ICE-NADI-1: bare ground against the sea of the time, and ice, on a 512 x 1024 Gaussian grid
+NADI = [nc.Dataset(f"raw/icenadi/ICE-NADI-1{k}.nc") for k in ("_paleotopography", "")]
+NT, NLA, NLO = np.array(NADI[1]["time"][:]), np.array(NADI[1]["lat"][:, 0], float), np.array(NADI[1]["lon"][0], float)
+FLIP = 1 if NLA[0] < NLA[-1] else -1
+
+
+def nadi(name, t):
+    d = NADI[name == "ice_thickness"][name]; i = int(np.argmin(np.abs(NT - t))); assert abs(NT[i] - t) < 1e-6
+    a = np.ma.filled(d[i], np.nan).astype(float)[::FLIP]; assert np.isfinite(a).all()
+    a = np.concatenate([a[:1], a, a[-1:]]); a = np.concatenate([a, a[:, :1]], 1)
+    f = RegularGridInterpolator((np.concatenate([[-90.01], NLA[::FLIP], [90.01]]), np.append(NLO, 360.0)), a); o = np.arange(-1, 2) / 3
+    p = np.meshgrid((lat[:, None] + o).ravel(), (lon[:, None] + o).ravel() % 360, indexing="ij"); return f(tuple(p)).reshape(NY, 3, NX, 3).mean((1, 3))
+
+
+NBED = nadi("paleotopography", 0); FAR = OCEAN & (np.abs(lat)[:, None] < 40)
+_im = Image.new("L", (NX, NY)); ImageDraw.Draw(_im).polygon([(x + 179.5, 89.5 - y) for x, y in ((-156, 38), (-156, 75), (-146, 86), (-62, 86), (-58, 83.4), (-61, 82), (-66, 80.8), (-72, 79),
+    (-75, 77.5), (-74, 75.5), (-67, 73), (-61, 69), (-57, 65), (-53, 60), (-45, 55), (-45, 38))], fill=255)
+WNA = gaussian_filter(np.asarray(_im) / 255.0, 3.0); shift = []
+
+
+def in_north_america(t, dB, H, M):
+    d, h = nadi("paleotopography", t) - NBED, nadi("ice_thickness", t); h = np.where(h >= 10, h, 0)
+    o = float(np.average((dB - d)[FAR], weights=AREA[FAR])); shift.append(round(o, 1)); mix = lambda a, b: a * (1 - WNA) + b * WNA
+    return mix(dB, d + o * (t > 0)), mix(H, h), mix(M, signed_distance(h > 0))
+
+
 out, series, nbad, jumps = [], [], [], []
 for t in TIMES:
     H, T, D = read(t)
@@ -92,7 +123,7 @@ for t in TIMES:
     eq = float(((H - H0) * AREA).sum() * 0.917 / AREA[T0 < 0].sum())
     series.append(dict(ka=t, ice=round(vol, 2), sea=round(-eq, 1), rsl=round(-float(np.average(dB[OCEAN], weights=AREA[OCEAN])), 1),
                        icearea=round(float(AREA[ice].sum() / 1e12), 2)))
-    out.append((coeffs(dB), coeffs(np.where(ice, H, 0)), coeffs(signed_distance(ice))))
+    out.append(tuple(coeffs(a) for a in in_north_america(t, dB, np.where(ice, H, 0), signed_distance(ice))))
 A = np.array(out)                                                # time, field, y, x
 scale = [dict(name=n, off=float(np.floor(A[:, k].min())), step=s) for k, (n, s) in enumerate((("dB", 0.05), ("H", 0.25), ("M", 0.05)))]
 cols = 7; rows = 7
@@ -113,6 +144,6 @@ meta["coarse"] = dict(file="coarse.webp", nx=NX, ny=NY, cols=cols, rows=rows, ti
 meta["series"] = series; meta["coarse"]["filled"] = nbad
 json.dump(meta, open(p, "w"))
 np.save("raw/coarse_values.npy", np.array([[x for x in o] for o in out], np.float32))
-print("filled cells per step", nbad); print("steepest step between neighbours, m", [round(j) for j in jumps])
+print("ICE-NADI-1 taken lower by, m", shift); print("filled cells per step", nbad); print("steepest step between neighbours, m", [round(j) for j in jumps])
 for s in series[::4]: print(s)
 print("coarse.webp", os.path.getsize("data/coarse.webp") // 1000, "kB")

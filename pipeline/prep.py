@@ -3,7 +3,8 @@
   bed30.npy    21600 x 43200, int16, ground under the ice, in half metres
   sill30.npy   same grid, int16, half metres: the sea level at which the ocean reaches this cell (its height, or the highest
                point on the lowest way there).  Low ground behind a barrier (Caspian, Dead Sea) is so kept dry.  Followed
-               from the deep Pacific between -150 and +30 m, which covers every sea level in ICE-7G.
+               from the deep Pacific between -150 and +400 m: sea level itself never came near that, but ground pressed down
+               by the ice was flooded that high above its height of today.
   surf60.npy   10800 x 21600, int16, ice surface (or ground), half metres;  thick60.npy  ice thickness today, m
 usage: python pipeline/prep.py bed|surface|flood     (bed and surface can run side by side; flood needs bed)
 """
@@ -57,7 +58,7 @@ if __name__ == "__main__":
                     y, x = int((90 - a0 - (a1 - a0) * t) * 120), int((o0 + (o1 - o0) * t + 180) * 120); bed[y, x] = min(bed[y, x], depth * 2)
         np.save("raw/work/bed30.npy", bed)
         F = np.full(bed.shape, 32767, np.int16)
-        n = flood(bed, F, -300, 60, NY // 2, 2400); say("flooded cells", n)       # from 160 W on the equator
+        n = flood(bed, F, -300, 800, NY // 2, 2400); say("flooded cells", n)       # from 160 W on the equator
         # Land below the sea behind dikes thinner than a cell: dry (2 m) where the satellite sees land today.  Only on coasts known to be
         # diked, since muddy water (Amazon, Yangtze) has the colour of land
         from PIL import Image

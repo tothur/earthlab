@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLACES, STAGES, VIEWS, STORIES } from './story.js?v=202612241125';
+import { PLACES, STAGES, VIEWS, STORIES } from './story.js?v=202612241242';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
@@ -113,13 +113,14 @@ async function loadEdge(k, fine) {
 }
 await Promise.all([loadEdge('na', false), loadEdge('eu', false)]);
 const edgeLayer = (E, k) => { const A = E.ages; if (k >= A[0]) return 0; for (let i = 1; i < A.length; i++) if (k >= A[i]) return i - 1 + (A[i - 1] - k) / (A[i - 1] - A[i]); return A.length - 1; };
-const taper = (H, d) => { const cap = 126 * Math.sqrt(Math.max(d, 0)); return mix(Math.min(Math.max(H, 0.4 * cap), cap), Math.max(H, 0.4 * cap), smooth(30, 126, d)); };
+const taper = (H, d) => { const cap = 126 * Math.sqrt(Math.max(d, 0)); return mix(Math.min(Math.max(H, 0.4 * cap), cap), Math.max(H, 0.4 * cap), smooth(25, 90, d)); };
+const inward = q => q > 90 ? 90 + (q - 90) * 8 : q;                  // the edge maps' code -> km (see pipeline/margins.py)
 function mappedAt(lon, lat, k) {                                      // as in the shader: [distance inside the edge (km), how far the map counts (0..1)]
   let s = 0, w = 0;
   for (const { E, d } of Object.values(edges)) {
     const r = 2 * RE * Math.sin((90 - lat) * RAD / 2), a = (lon - E.lon0) * RAD, x = (r * Math.sin(a) - E.x0) / E.w * d.nx - 0.5, y = (E.y1 + r * Math.cos(a)) / E.h * d.ny - 0.5; if (x < -0.5 || y < -0.5 || x > d.nx - 0.5 || y > d.ny - 0.5) continue;
     const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, at = l => { let v = 0; for (const [p, q, u] of [[i, j, (1 - fx) * (1 - fy)], [i + 1, j, fx * (1 - fy)], [i, j + 1, (1 - fx) * fy], [i + 1, j + 1, fx * fy]]) v += u * d.o[(l * d.ny + clamp(q, 0, d.ny - 1)) * d.nx + clamp(p, 0, d.nx - 1)]; return v; };
-    const L = edgeLayer(E, k), l0 = Math.floor(L), l1 = Math.min(l0 + 1, E.ages.length - 1), g = at(E.layers - 1) / 255; if (g > w) { w = g; s = mix(at(l0), at(l1), L - l0) - 128; }
+    const L = edgeLayer(E, k), l0 = Math.floor(L), l1 = Math.min(l0 + 1, E.ages.length - 1), g = at(E.layers - 1) / 255; if (g > w) { w = g; s = mix(inward(at(l0) - 128), inward(at(l1) - 128), L - l0); }
   }
   if (w === 0 && lat > 15 && lat < 50 && lon > -170 && lon < -50) { w = 1; s = -127; }
   return [s, w];
@@ -173,14 +174,14 @@ uniform sampler2DArray tNa, tEu; uniform float uNl, uEl; float gMap;     // gMap
 vec2 edgeIn(sampler2DArray t, vec4 box, float lon0, float layers, float l, vec2 ll) {
   float r = 2.0 * ${RE.toFixed(1)} * sin(radians(90.0 - ll.y) * 0.5), a = radians(ll.x - lon0); vec2 p = vec2((r * sin(a) - box.x) / box.z, (box.y + r * cos(a)) / box.w);
   if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) return vec2(-127.0, 0.0);
-  float i = floor(l); return vec2(mix(textureLod(t, vec3(p, i), 0.0).r, textureLod(t, vec3(p, min(i + 1.0, layers - 2.0)), 0.0).r, l - i) * 255.0 - 128.0, textureLod(t, vec3(p, layers - 1.0), 0.0).r);
+  float i = floor(l); vec2 q = vec2(textureLod(t, vec3(p, i), 0.0).r, textureLod(t, vec3(p, min(i + 1.0, layers - 2.0)), 0.0).r) * 255.0 - 128.0; q += max(q - 90.0, 0.0) * 7.0; return vec2(mix(q.x, q.y, l - i), textureLod(t, vec3(p, layers - 1.0), 0.0).r);
 }
 vec2 mappedAt(vec2 ll) {
   if (ll.y < 15.0) return vec2(-127.0, 0.0);
   vec2 a = edgeIn(tNa, vec4(${['x0', 'y1', 'w', 'h'].map(q => META.margins.na[q].toFixed(1)).join(', ')}), ${META.margins.na.lon0.toFixed(1)}, ${META.margins.na.layers}.0, uNl, ll), b = edgeIn(tEu, vec4(${['x0', 'y1', 'w', 'h'].map(q => META.margins.eu[q].toFixed(1)).join(', ')}), ${META.margins.eu.lon0.toFixed(1)}, ${META.margins.eu.layers}.0, uEl, ll);
   vec2 m = a.y > b.y ? a : b; return m.y == 0.0 && ll.y < 50.0 && ll.x > -170.0 && ll.x < -50.0 ? vec2(-127.0, 1.0) : m;
 }
-float taper(float H, float d) { float cap = 126.0 * sqrt(max(d, 0.0)), a = max(H, 0.4 * cap); return mix(min(a, cap), a, smoothstep(30.0, 126.0, d)); }   // the model's thickness, brought down to the mapped edge as stiff ice would
+float taper(float H, float d) { float cap = 126.0 * sqrt(max(d, 0.0)), a = max(H, 0.4 * cap); return mix(min(a, cap), a, smoothstep(25.0, 90.0, d)); }   // the model's thickness, brought down to the mapped edge as stiff ice would
 vec3 iceAt(vec2 ll, vec2 uv, vec4 c, vec4 c0, float h) {
   vec2 mp = mappedAt(ll); gMap = mp.y;
   vec4 q = textureLod(tI, win(uI, uv), 0.0) * 255.0;
@@ -214,14 +215,17 @@ vec3 water(float d) {                                                    // clea
 float relief(vec2 g, float k) {                                          // light from the north-west, 45 degrees high; g: slope east, north
   vec3 n = normalize(vec3(-g * k, 1.0)); return clamp(dot(n, normalize(vec3(-0.5, 0.5, 0.7071))) / 0.7071, 0.0, 1.8);
 }
+float level(float c) {                                                   // the sea level at which the ocean gets in, from its code (see pipeline/tiles.py)
+  return c < 0.5 ? -1e5 : c > 254.5 ? 1e4 : c > 200.5 ? 50.0 + 7.0 * (c - 201.0) : -150.0 + 2.0 * (c - (c > 100.5 ? 101.0 : 1.0));
+}
 float seaToday(vec2 p) {
-  float c = floor(texture2D(tS, p).r * 255.0 + 0.5); return step(max(texture2D(tH, p).r, c < 0.5 ? -1e5 : c > 254.5 ? 1e4 : -150.0 + 2.0 * (c - (c > 100.5 ? 101.0 : 1.0))), 0.0);
+  float c = floor(texture2D(tS, p).r * 255.0 + 0.5); return step(max(texture2D(tH, p).r, level(c)), 0.0);
 }
 void main() {
   vec3 n = normalize(vP), v = normalize(uCam - n); float mu = max(dot(n, v), 0.0);
   vec4 c = fieldsAt(vLL), c0 = fieldsToday(vLL); float dB = c.x;
   vec2 uvh = win(uH, vUv); float h = texture2D(tH, uvh).r, code = floor(texture2D(tS, uvh).r * 255.0 + 0.5);
-  bool lakes = code > 100.5 && code < 254.5; float lev = code < 0.5 ? -1e5 : code > 254.5 ? 1e4 : -150.0 + 2.0 * (code - (lakes ? 101.0 : 1.0));
+  bool lakes = code > 100.5 && code < 200.5; float lev = level(code);
   float rel = max(h, lev) + dB, today = max(h, lev);                      // height over the sea where the sea can come in
   // slopes from the elevation tile, over a pixel or a cell, whichever is larger
   float coslat = max(cos(radians(vLL.y)), 0.02), stepKm = max(uTexKm, uKmPx * 0.8), px = stepKm / uTexKm / ${N + 2}.0;
@@ -482,11 +486,11 @@ const unhalf = v => THREE.DataUtils.fromHalfFloat(v);
 function groundAt(lon, lat) {                                         // from the finest elevation tile in memory
   for (let z = 5; z >= 0; z--) {
     const s = 180 / 2 ** z, x = clamp(Math.floor((lon + 180) / s), 0, 2 ** (z + 1) - 1), y = clamp(Math.floor((90 - lat) / s), 0, 2 ** z - 1), n = nodes.get(`${z}/${x}_${y}`); if (!n?.tex.h) continue;
-    const d = n.tex.h.cpu, i = clamp(Math.floor((lon - n.west) / s * N), 0, N - 1) + 1, j = clamp(Math.floor((n.north - lat) / s * N), 0, N - 1) + 1, k = j * d.w + i, c = d.s ? d.s[k] : 0, lake = c > 100 && c < 255;
+    const d = n.tex.h.cpu, i = clamp(Math.floor((lon - n.west) / s * N), 0, N - 1) + 1, j = clamp(Math.floor((n.north - lat) / s * N), 0, N - 1) + 1, k = j * d.w + i, c = d.s ? d.s[k] : 0, lake = c > 100 && c < 201;
     let ice = 0, edge = -64; const m = z > 4 ? nodes.get(`4/${x >> 1}_${y >> 1}`) : n;
     if (m?.tex.i) { const q = m.tex.i.cpu, a = clamp(Math.floor((lon - m.west) / m.s * N), 0, N - 1) + 1, b = clamp(Math.floor((m.north - lat) / m.s * N), 0, N - 1) + 1, p = (b * q.w + a) * 4; ice = q.px ? q.px[p] * 256 + q.px[p + 1] : 0; edge = (q.px[p + 2] - 128) / 2; }
     let mapped = 0; for (let mz = z; mz >= 0; mz--) { const f = z - mz, q = nodes.get(`${mz}/${x >> f}_${y >> f}`); if (!q?.tex.m) continue; const a = clamp(Math.floor((lon - q.west) / q.s * N), 0, N - 1) + 1, b = clamp(Math.floor((q.north - lat) / q.s * N), 0, N - 1) + 1; mapped = HAS.m.has(n.k) ? q.tex.m.cpu.s[(b * q.tex.m.cpu.w + a) * 2 + 1] / 255 : 0; break; }
-    return { mapped, h: unhalf(d.h[k]), lev: c === 0 ? -1e5 : c === 255 ? 1e4 : -150 + 2 * (c - (lake ? 101 : 1)), lake, km: s / N * 111.195, ice, edge };
+    return { mapped, h: unhalf(d.h[k]), lev: c === 0 ? -1e5 : c === 255 ? 1e4 : c > 200 ? 50 + 7 * (c - 201) : -150 + 2 * (c - (lake ? 101 : 1)), lake, km: s / N * 111.195, ice, edge };
   }
   return null;
 }
@@ -522,7 +526,7 @@ function drawProbe() {
     ${ev.length ? `<ul>${ev.slice(0, 5).join('')}</ul>` : '<p class="note">No change here between land, sea and ice in the model.</p>'}
     ${g.mapped > 0.5 ? `<p class="mapped">Inside the mapped edge of the mountain glaciers at their largest, some time between 57,000 and 14,000 years ago (GLACIMONTIS). ${inAlps ? 'The moving ice here is a simulation and does not always agree with it.' : 'No model of its melting is included, so it is not in the bar above.'}</p>` : ''}
     <h3 class="sub">How this is known</h3>
-    <p>Ground today <b>${m0(g.h)} m</b>, observed (ETOPO 2022, ${g.km < 1.5 ? '1 km' : 'about ' + Math.round(g.km) + ' km at this zoom'}). Change of ground against sea since then <b>${m0(-s.dB)} m</b>, modelled (ICE-7G, about 110 km, every 500 years).${inAlps ? ' Alpine ice: modelled (Seguinot and others 2018, 1 km, every 1,000 years).' : ''}${mappedAt(lon, lat, ka)[1] > 0.5 && H.some(q => q.is === 'ice') ? ` Edge of the ice: mapped (${lon < -30 ? 'NADI-1, every 500 years' : 'DATED-1, every 1,000 years'}); its thickness: modelled.` : ''}</p>
+    <p>Ground today <b>${m0(g.h)} m</b>, observed (ETOPO 2022, ${g.km < 1.5 ? '1 km' : 'about ' + Math.round(g.km) + ' km at this zoom'}). Change of ground against sea since then <b>${m0(-s.dB)} m</b>, modelled (${lon > -156 && lon < -45 && lat > 38 && mappedAt(lon, lat, ka)[1] > 0.5 ? 'ICE-NADI-1, a preprint' : 'ICE-7G'}, about 110 km, every 500 years).${inAlps ? ' Alpine ice: modelled (Seguinot and others 2018, 1 km, every 1,000 years).' : ''}${mappedAt(lon, lat, ka)[1] > 0.5 && H.some(q => q.is === 'ice') ? ` Edge of the ice: mapped (${lon < -30 ? 'NADI-1, every 500 years' : 'DATED-1, every 1,000 years'}); its thickness: modelled.` : ''}</p>
     <p class="note">Read the dates as good to several centuries at best. Erosion, sediment and tides are not included.</p>`;
 }
 const pin = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)), new THREE.ShaderMaterial({ transparent: true, depthTest: false, vertexShader: `void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = 26.0; }`, fragmentShader: 'void main(){ float r = length(gl_PointCoord - 0.5) * 26.0; float a = smoothstep(1.4, 0.4, abs(r - 8.0)) + smoothstep(2.6, 1.6, r); gl_FragColor = vec4(1.0, 0.48, 0.21, a); }' })); pin.visible = false; pin.frustumCulled = false; pin.renderOrder = 5; scene.add(pin);

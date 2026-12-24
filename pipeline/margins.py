@@ -3,7 +3,8 @@
   na  North America: NADI-1, optimal extents (Dalton et al. 2023), every 500 years, 21 to 1 ka
   eu  Eurasia: DATED-1, most credible extents (Hughes et al. 2016), every 1000 years, 21 to 10 ka, then none at 9 ka
 Each is a stack of layers on an equal-area grid around the pole (sphere, central meridian lon0): signed distance to the edge,
-128 + km, inside positive.  The last layer is where the map counts (0..255): outside, ICE-7G's own edge does, and it is merged
+128 + km, inside positive; from 90 km inwards a step is 8 km, so that an edge which draws back by hundreds of km between two
+maps still moves (with a plain cut-off both maps would cancel out over a wide strip).  The last layer is where the map counts (0..255): outside, ICE-7G's own edge does, and it is merged
 into the layers there so that the two join.  Three layers to a picture panel (R, G, B).
 usage: python pipeline/margins.py
 """
@@ -65,7 +66,7 @@ def layer(job):
     model = ice7g(age, lon, lat, np.load("raw/coarse_values.npy", mmap_mode="r")) > 0; a = (CELL / SUB) ** 2 / 1e6; both = m & model & dom
     stat = [age] + [round(float(q.sum() * a), 2) for q in (m & dom, model & dom, both)]
     m = m | (model & ~dom); d = (distance_transform_edt(m) - distance_transform_edt(~m)) * CELL / SUB if m.any() else np.full(m.shape, -127.0)
-    d = d.reshape(ny, SUB, nx, SUB).mean((1, 3)); return np.clip(np.round(128 + d), 1, 255).astype(np.uint8), stat
+    d = d.reshape(ny, SUB, nx, SUB).mean((1, 3)); d = np.where(d > 90, 90 + (d - 90) / 8, d); return np.clip(np.round(128 + d), 1, 255).astype(np.uint8), stat
 
 
 def write(path, A, cols=5):

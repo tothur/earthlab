@@ -5,7 +5,8 @@ each with one extra cell on every side so that neighbours join without a seam.
   data/h/z/x_y.webp   lossless.  R,G: height code (meta.tiles.levels gives metres: 1 m steps near sea level, coarser far
                       from it).  B: where the ocean needs a higher level than the cell's own height to get in:
                       0 none; 1..100 that level, -150 + 2(B-1) m; 101..200 the same for the large basins that stay
-                      lakes when cut off; 255 never
+                      lakes when cut off; 201..254 the level 50 + 7(B-201) m, only where the ground was once pressed down by
+                      ice; 255 never
   data/i/z/x_y.webp   lossless, z <= 4, only near today's ice sheets.  R,G: thickness (m); B: signed distance to the edge
                       (128 + 2 km)
   data/c/z/x_y.webp   colour, z <= 4 (Blue Marble's own grid).  The sea is replaced by the nearest land's colour, for the
@@ -16,7 +17,7 @@ import json, os, sys, time
 import numpy as np
 from multiprocessing import get_context
 from PIL import Image
-from scipy.ndimage import distance_transform_edt, label, gaussian_filter, binary_dilation, binary_opening
+from scipy.ndimage import distance_transform_edt, label, gaussian_filter, binary_dilation, binary_opening, map_coordinates
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 Image.MAX_IMAGE_PIXELS = None
@@ -48,15 +49,28 @@ def save(img, kind, z, x, y, **kw):
     Image.fromarray(img).save(f, **kw); return os.path.getsize(f)
 
 
+def pressed(z, x, y):
+    """Where the ground was ever more than 20 m lower against the sea than today, from the 1 degree fields."""
+    if "p" not in G: G["p"] = map_coordinates(np.load("raw/coarse_values.npy", mmap_mode="r")[:, 0].min(0), np.mgrid[0:180, 0:360], order=1)
+    s = 180 / 2 ** z / N; la = 90 - (np.arange(y * N - 1, (y + 1) * N + 1) + .5) * s; lo = (np.arange(x * N - 1, (x + 1) * N + 1) + .5) * s - 180
+    return map_coordinates(G["p"], np.meshgrid(89.5 - la, lo + 179.5, indexing="ij"), order=1, mode="nearest") < -20
+
+
 def height_tile(j):
     z, x, y = j; h = cut(G["h"], z, x, y) / 2.0; s = cut(G["s"], z, x, y)
     if z == ZMAX and h.max() < -200: return j, 0                  # deep sea: level 4 will do
     c = np.searchsorted(MID, h); B = np.zeros(h.shape, np.uint8)
     lev = np.clip((s / 2.0 + 150) / 2 + 1, 1, 100).round()
+    low = pressed(z, x, y); high = low & (s > 96) & (s < 32767) & (s - 12.0 > 2 * h)     # low: once pressed down
+    s = np.where(s > 60, 32767, s)                                # elsewhere the sea never came above 30 m
     behind = (s > cut(G["h"], z, x, y)) & (s > -300);        # at -300 the fill began: open sea, no barrier
     dry = (s == 32767) | (s > 96)
     B[behind] = lev[behind]; lk = behind & cut(G["l"], z, x, y); B[lk] = lev[lk] + 100
     B[dry & (h < 60)] = 255
+    if low.any():
+        t = cut(G["s"], z, x, y); up = low & (t > 60) & (t < 32767); B[up] = 0
+        mid = up & (t <= 96) & (t > 2 * h); B[mid] = np.clip((t[mid] / 2.0 + 150) / 2 + 1, 1, 100).round()
+        B[high] = np.clip(np.round((t[high] / 2.0 - 50) / 7) + 201, 201, 254); B[low & (t == 32767) & (h < 400)] = 255
     return j, save(np.stack([c >> 8, c & 255, B], -1).astype(np.uint8), "h", z, x, y, lossless=True, quality=60, method=4, exact=True)
 
 
