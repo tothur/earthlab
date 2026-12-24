@@ -1,7 +1,7 @@
 #!/bin/bash
-# Download the raw inputs (~5.3 GB) into earthlab/raw. Resumes partial files; safe to run again.
+# Download the raw inputs (~5.7 GB) into earthlab/raw. Resumes partial files; safe to run again.
 cd "$(dirname "$0")/../raw" || exit 1
-mkdir -p ice7g etopo bluemarble alps glacimontis nadi dated icenadi beyer lgmr pollen sahara
+mkdir -p ice7g etopo bluemarble alps glacimontis nadi dated icenadi beyer lgmr pollen sahara pism lima
 Z=https://zenodo.org/api/records
 N=https://www.ngdc.noaa.gov/thredds/fileServer/global/ETOPO2022/30s
 P=https://www.atmosp.physics.utoronto.ca/~peltier
@@ -26,4 +26,6 @@ get $L/LGMR_SAT_climo.nc lgmr/sat.nc 13300222 & m=$!; get $L/LGMR_GMST_climo.nc 
 ( get $Z/24688429/files/Biomization.zip/content pollen/biomization.zip 18401100 && unzip -qo pollen/biomization.zip -d pollen/x ) & o=$!
 ( get "$Z/24688429/files/Supplementary%20data.zip/content" pollen/supp.zip 59105307 && unzip -qo pollen/supp.zip -d pollen/x ) & q=$!
 get $Z/25425537/files/xokm.fracPFTs_mm_srf.monthly.nc/content sahara/pft.nc 816972894 & s=$!
-r=0; for p in $a $b $c $d $e $g $h $i $j $k $l $m $n $o $q $s; do wait $p || r=1; done; exit $r
+( get https://lima.usgs.gov/jp2_100pct.zip lima/jp2_100pct.zip 201616091 && unzip -qo lima/jp2_100pct.zip -d lima/jp2_100pct ) & t=$!
+( [ "$(stat -f%z pism/best6165.nc 2>/dev/null || stat -c%s pism/best6165.nc 2>/dev/null)" = 235934220 ] || python3 -I ../pipeline/zipget.py https://hs.pangaea.de/model/PISM/Albrecht-etal_2019/parameter-ensemble/Part2_pism_paleo_ensemble_v2.zip datapub/model_data/pism1.0_paleo06_6165/extra_paleo_more.nc pism/best6165.nc ) & u=$!
+r=0; for p in $a $b $c $d $e $g $h $i $j $k $l $m $n $o $q $s $t $u; do wait $p || r=1; done; exit $r

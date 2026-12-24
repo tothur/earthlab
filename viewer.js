@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLACES, STAGES, VIEWS, STORIES } from './story.js?v=202612250900';
+import { PLACES, STAGES, VIEWS, STORIES } from './story.js?v=202612251800';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
@@ -18,7 +18,7 @@ const LEVELS = Float32Array.from(TL.levels);
 /* ---- decoding: images that carry numbers are unpacked off the main thread ---- */
 const HALF = Uint16Array.from(LEVELS, v => THREE.DataUtils.toHalfFloat(v));
 const WORKER_SRC = `
-let HALF, THICK, DIST;
+let HALF, THICK, DIST, HGT;
 async function px(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
   const b = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -26,7 +26,7 @@ async function px(url) {
   return g.getImageData(0, 0, b.width, b.height);
 }
 onmessage = async e => {
-  const { id, kind, url, arg, half, thick, dist } = e.data; if (half) { HALF = half; THICK = thick; DIST = dist; return; }
+  const { id, kind, url, arg, half, thick, dist, hgt } = e.data; if (half) { HALF = half; THICK = thick; DIST = dist; HGT = hgt; return; }
   try {
     const im = await px(url), d = im.data, n = im.width * im.height;
     if (kind === 'h') {
@@ -43,6 +43,10 @@ onmessage = async e => {
       const { cols, rows, layers } = arg, nx = im.width / cols, ny = im.height / rows, o = new Uint16Array(nx * ny * layers * 2); let q = 0;
       for (let l = 0; l < layers; l++) for (let y = 0; y < ny; y++) { let j = (((l / cols | 0) * ny + y) * im.width + (l % cols) * nx) * 4; for (let x = 0; x < nx; x++, j += 4) { o[q++] = THICK[d[j] << 8 | d[j + 1]]; o[q++] = DIST[d[j + 2]]; } }
       postMessage({ id, nx, ny, o }, [o.buffer]);
+    } else if (kind === 'surf') {                                      // panels -> layers of heights
+      const { cols, rows, layers } = arg, nx = im.width / cols, ny = im.height / rows, o = new Uint16Array(nx * ny * layers); let q = 0;
+      for (let l = 0; l < layers; l++) for (let y = 0; y < ny; y++) { let j = (((l / cols | 0) * ny + y) * im.width + (l % cols) * nx) * 4; for (let x = 0; x < nx; x++, j += 4) o[q++] = HGT[d[j] << 8 | d[j + 1]]; }
+      postMessage({ id, nx, ny, o }, [o.buffer]);
     } else if (kind === 'sheet') {                                     // panels -> RGBA layers
       const { cols, rows, layers } = arg, nx = im.width / cols, ny = im.height / rows, o = new Uint8Array(nx * ny * layers * 4);
       for (let l = 0; l < layers; l++) for (let y = 0; y < ny; y++) { const a = (((l / cols | 0) * ny + y) * im.width + (l % cols) * nx) * 4; o.set(d.subarray(a, a + nx * 4), (l * ny + y) * nx * 4); }
@@ -53,7 +57,7 @@ onmessage = async e => {
 const pool = (() => {
   const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })), waiting = new Map(); let next = 0;
   const ws = Array.from({ length: Math.min(6, Math.max(2, (navigator.hardwareConcurrency || 4) >> 1)) }, () => {
-    const w = new Worker(url); w.postMessage({ half: HALF, thick: Uint16Array.from({ length: 4096 }, (_, i) => THREE.DataUtils.toHalfFloat(i)), dist: Uint16Array.from({ length: 256 }, (_, i) => THREE.DataUtils.toHalfFloat((i - 128) / 8)) });
+    const w = new Worker(url); w.postMessage({ half: HALF, thick: Uint16Array.from({ length: 4096 }, (_, i) => THREE.DataUtils.toHalfFloat(i)), dist: Uint16Array.from({ length: 256 }, (_, i) => THREE.DataUtils.toHalfFloat((i - 128) / 8)), hgt: Uint16Array.from({ length: 8192 }, (_, i) => THREE.DataUtils.toHalfFloat(i - META.south.off)) });
     w.onmessage = e => { const p = waiting.get(e.data.id); waiting.delete(e.data.id); e.data.error ? p[1](new Error(e.data.error)) : p[0](e.data); }; return w;
   });
   return (kind, u, arg) => new Promise((ok, no) => { const id = next++; waiting.set(id, [ok, no]); ws[id % ws.length].postMessage({ id, kind, arg, url: new URL(u, location.href).href }); });
@@ -62,7 +66,8 @@ const pool = (() => {
 /* ---- a quick start: the globe opens on one moment, so first only that step is fetched (data/first_*.webp, pipeline/first.py) and stands in
         for all the others; whole() then brings the full sheets.  Until `ready` the clock waits at the first step ---- */
 const FIRST = k => `data/first_${k}.webp?v=${TL.stamp || 0}`, one1 = { cols: 1, rows: 1, layers: 1 };
-const firstOf = { coarse: pool('raw', FIRST('coarse')), land: pool('sheet', FIRST('land'), one1), alps: pool('alps', FIRST('alps'), one1), na: pool('edge', FIRST('na'), { ...one1, layers: 3 }), eu: pool('edge', FIRST('eu'), { ...one1, layers: 3 }) };
+const firstOf = { coarse: pool('raw', FIRST('coarse')), land: pool('sheet', FIRST('land'), one1), alps: pool('alps', FIRST('alps'), one1), na: pool('edge', FIRST('na'), { ...one1, layers: 3 }), eu: pool('edge', FIRST('eu'), { ...one1, layers: 3 }),
+  gl: pool('edge', FIRST('southgl'), { ...one1, layers: 3 }), surf: pool('surf', FIRST('souths'), { cols: 2, rows: 1, layers: 2 }) };
 const repeat = (o, n) => { const r = new o.constructor(o.length * n); for (let i = 0; i < n; i++) r.set(o, i * o.length); return r; };
 const breathe = () => new Promise(r => setTimeout(r));
 
@@ -162,6 +167,31 @@ function mappedAt(lon, lat, k) {                                      // as in t
   return [s, w];
 }
 
+/* ---- Antarctica (pipeline/south.py), on a polar plane: distance to the grounding line and height of the ice surface, a layer per 1000 years ---- */
+const SO = META.south, SL = SO.ages.length, south = {};
+function southXY(lon, lat) { const c = (90 + lat) * RAD, q = SO.e * Math.cos(c), r = Math.tan(c / 2) / ((1 - q) / (1 + q)) ** (SO.e / 2) / SO.kt, a = lon * RAD; return [r * Math.sin(a), r * Math.cos(a)]; }
+async function loadSouth(first) {
+  const [g, z] = await (first ? Promise.all([firstOf.gl, firstOf.surf]) : Promise.all([pool('edge', `data/south_gl.webp?v=${TL.stamp || 0}`, SO), pool('surf', `data/south_s.webp?v=${TL.stamp || 0}`, { cols: SO.hcols, rows: SO.hrows, layers: SL })]));
+  if (first) { const n = g.nx * g.ny, m = z.nx * z.ny, o = repeat(z.o.subarray(0, m), SL); o.set(z.o.subarray(m), (SL - 1) * m); g.o = repeat(g.o.subarray(0, n), SO.layers); z.o = o; }
+  const T = (d, layers, type, internal) => { const t = new THREE.DataArrayTexture(d.o, d.nx, d.ny, layers); t.format = THREE.RedFormat; t.type = type; t.internalFormat = internal; t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+  south.tg?.dispose(); south.ts?.dispose(); Object.assign(south, { g, z, tg: T(g, SO.layers, THREE.UnsignedByteType, 'R8'), ts: T(z, SL, THREE.HalfFloatType, 'R16F') }); return south;
+}
+await loadSouth(true);
+const southLayer = k => clamp(SO.ages[0] - k, 0, SL - 1);
+function southAt(g, lon, lat, k) {                                    // as in the shader; dB: ground against the sea, from ICE-7G
+  const dB = coarseAt(lon, lat, k)[0], [X, Y] = southXY(lon, lat), u = (X + SO.half) / 2 / SO.half, v = (SO.half - Y) / 2 / SO.half, L = southLayer(k), l0 = Math.floor(L), l1 = Math.min(l0 + 1, SL - 1); let sd = -127, dS = 0;
+  if (u > 0 && v > 0 && u < 1 && v < 1) {
+    const at = (d, l, f) => { const x = u * d.nx - 0.5, y = v * d.ny - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j; let o = 0; for (const [p, q, w] of [[i, j, (1 - a) * (1 - b)], [i + 1, j, a * (1 - b)], [i, j + 1, (1 - a) * b], [i + 1, j + 1, a * b]]) o += w * f(d.o[(l * d.ny + clamp(q, 0, d.ny - 1)) * d.nx + clamp(p, 0, d.nx - 1)]); return o; }, id = q => q, hf = THREE.DataUtils.fromHalfFloat;
+    sd = mix(inward(at(south.g, l0, id) - 128), inward(at(south.g, l1, id) - 128), L - l0); dS = mix(at(south.z, l0, hf), at(south.z, l1, hf), L - l0) - at(south.z, SL - 1, hf);
+  }
+  const bed = g.h + dB, over = dS - dB, fresh = Math.min(sd - 20 * (1 - smooth(0, 1, k)), g.h > 0 ? (over - 150) * 0.02 : 127), s = Math.max(g.edge, fresh), fl = 0.1148 * g.ice; let z = Math.max(g.h + g.ice, fl) + dS, H = g.ice;
+  if (sd > 0) {
+    if (g.h < 0) { const cap = 126 * Math.sqrt(sd), fr = 0.13 * Math.max(-bed, 0); z = Math.max(z, fr); if (g.h + g.ice <= fl) z = clamp(z, fr + 0.3 * cap * (1 - smooth(10, 40, sd)), fr + cap); }
+    if (k > 0) H = Math.max(z - bed, 0); else z = Math.max(g.h + g.ice, fl);
+  } else z = Math.max(g.h + g.ice, fl);
+  return { s, H, z, dB, sd, fl: s > 0 && sd <= 0 && g.h + g.ice <= fl + 1 };
+}
+
 /* ---- scene ---- */
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: DEBUG });
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor(0x020306);
@@ -170,6 +200,7 @@ const canvas = renderer.domElement, scene = new THREE.Scene(), camera = new THRE
 const dirOf = (lon, lat, out = new THREE.Vector3()) => { const a = lon * RAD, b = lat * RAD, c = Math.cos(b); return out.set(c * Math.cos(a), Math.sin(b), -c * Math.sin(a)); };
 const llOf = v => [Math.atan2(-v.z, v.x) / RAD, Math.asin(clamp(v.y / v.length(), -1, 1)) / RAD];
 
+const LM = META.lima, LN = 1 << (LM.levels - 1);                       // the picture's pyramid: LN x LN tiles at the finest level
 const one = (data, format, type, internal) => { const t = new THREE.DataTexture(data, 1, 1, format, type); if (internal) t.internalFormat = internal; t.needsUpdate = true; return t; };
 const ZERO_S = one(new Uint8Array([0]), THREE.RedFormat, THREE.UnsignedByteType), NO_ICE = one(new Uint8Array([0, 0, 0, 255]), THREE.RGBAFormat, THREE.UnsignedByteType);
 const GREY = one(new Uint8Array([70, 72, 60, 255]), THREE.RGBAFormat, THREE.UnsignedByteType); GREY.colorSpace = THREE.SRGBColorSpace;
@@ -177,7 +208,8 @@ const GREY = one(new Uint8Array([70, 72, 60, 255]), THREE.RGBAFormat, THREE.Unsi
 const U = { tT: { value: coarse.tex }, uL: { value: 0 }, uKa: { value: 0 }, uSun: { value: new THREE.Vector3(1, 0, 0) }, uCam: { value: new THREE.Vector3() }, uKmPx: { value: 10 }, uRelief: { value: 1 }, uCoast: { value: 1 }, uEdge: { value: 1 },
   tA: { value: alps.tex }, uA: { value: new THREE.Vector4(TA.west, TA.north, 1 / (TA.east - TA.west), 1 / (TA.north - TA.south)) }, uAL: { value: 0 }, uAw: { value: 1 }, uMtn: { value: 1 },
   tG: { value: landT.t }, tK: { value: climT.t }, tB: { value: bioT.t }, uVeg: { value: 1 }, uShow: { value: 0 }, uPal: { value: BIO.map(b => { const c = new THREE.Color(b.col); return new THREE.Vector3(c.r, c.g, c.b); }) },
-  tNa: { value: edges.na.tex }, tEu: { value: edges.eu.tex }, uNl: { value: 0 }, uEl: { value: 0 } };
+  tNa: { value: edges.na.tex }, tEu: { value: edges.eu.tex }, uNl: { value: 0 }, uEl: { value: 0 },
+  tSg: { value: south.tg }, tSs: { value: south.ts }, uSl: { value: 0 }, tV: { value: null }, tP: { value: null }, uLima: { value: 0 } };
 const COARSE_GLSL = `
 precision highp sampler2DArray;
 uniform sampler2DArray tT; uniform float uL;
@@ -219,7 +251,25 @@ vec2 mappedAt(vec2 ll) {
   vec2 m = a.y > b.y ? a : b; return m.y == 0.0 && ll.y < 50.0 && ll.x > -170.0 && ll.x < -50.0 ? vec2(-127.0, 1.0) : m;
 }
 float taper(float H, float d) { float cap = 126.0 * sqrt(max(d, 0.0)), a = max(H, 0.4 * cap); return mix(min(a, cap), a, smoothstep(25.0, 90.0, d)); }   // the model's thickness, brought down to the mapped edge as stiff ice would
+// Antarctica: distance to the grounding line and height of the surface on a polar plane (km)
+uniform sampler2DArray tSg, tSs; uniform float uSl; float gSd, gFresh, gOver, gSurf;
+vec2 southXY(vec2 ll) { float c = radians(90.0 + ll.y), q = ${SO.e} * cos(c), r = tan(c * 0.5) * pow((1.0 + q) / (1.0 - q), ${SO.e / 2}) / ${SO.kt}, a = radians(ll.x); return r * vec2(sin(a), cos(a)); }
+vec3 southAt(vec2 ll, vec2 uv, vec4 c, float h) {
+  vec2 xy = southXY(ll), p = vec2(xy.x + ${SO.half.toFixed(1)}, ${SO.half.toFixed(1)} - xy.y) / ${(2 * SO.half).toFixed(1)}; float sd = -127.0, dS = 0.0; gSurf = 0.0;
+  if (p.x > 0.0 && p.y > 0.0 && p.x < 1.0 && p.y < 1.0) {
+    float l = floor(uSl), m = min(l + 1.0, ${SL - 1}.0); vec2 g = vec2(textureLod(tSg, vec3(p, l), 0.0).r, textureLod(tSg, vec3(p, m), 0.0).r) * 255.0 - 128.0; g += max(g - 90.0, 0.0) * 7.0; sd = mix(g.x, g.y, uSl - l);
+    gSurf = mix(textureLod(tSs, vec3(p, l), 0.0).r, textureLod(tSs, vec3(p, m), 0.0).r, uSl - l); dS = gSurf - textureLod(tSs, vec3(p, ${SL - 1}.0), 0.0).r;
+  }
+  vec4 q = textureLod(tI, win(uI, uv), 0.0) * 255.0; float d0 = (q.b - 128.0) * 0.5, t0 = q.r * 256.0 + q.g, bed = h + c.x, fl = 0.1148 * t0, now = max(h + t0, fl), z = now, H = t0;
+  gSd = sd; gOver = dS - c.x; gFresh = min(sd - 20.0 * (1.0 - smoothstep(0.0, 1.0, uKa)), h > 0.0 ? (gOver - 150.0) * 0.02 : 127.0);      // where ice lies on what is sea or rock today
+  if (sd > 0.0) {
+    z = now + dS; if (h < 0.0) { float cap = 126.0 * sqrt(sd), fr = 0.13 * max(-bed, 0.0); z = max(z, fr); if (h + t0 <= fl) z = clamp(z, fr + 0.3 * cap * (1.0 - smoothstep(10.0, 40.0, sd)), fr + cap); }
+    if (uKa > 0.0) H = max(z - bed, 0.0); else z = now;
+  }
+  return vec3(max(d0, gFresh), H, z);
+}
 vec3 iceAt(vec2 ll, vec2 uv, vec4 c, vec4 c0, float h) {
+  gMap = 0.0; gFresh = -127.0; if (ll.y < -60.0) return southAt(ll, uv, c, h);
   vec2 mp = mappedAt(ll); gMap = mp.y;
   vec4 q = textureLod(tI, win(uI, uv), 0.0) * 255.0;
   float d0 = (q.b - 128.0) * 0.5, t0 = q.r * 256.0 + q.g;                // today's ice at 2 km
@@ -271,8 +321,19 @@ vec3 heat(float d) {                                                     // temp
 float level(float c) {                                                   // the sea level at which the ocean gets in, from its code (see pipeline/tiles.py)
   return c < 0.5 ? -1e5 : c > 254.5 ? 1e4 : c > 200.5 ? 50.0 + 7.0 * (c - 201.0) : -150.0 + 2.0 * (c - (c > 100.5 ? 101.0 : 1.0));
 }
+uniform sampler2DArray tV; uniform sampler2D tP; uniform float uLima;    // the Landsat mosaic of Antarctica: loaded tiles, and which of them serves each place
+vec4 limaAt(vec2 ll) {
+  vec2 xy = southXY(ll), p = vec2(xy.x - ${LM.x0.toFixed(4)}, ${LM.y1.toFixed(4)} - xy.y) / ${(LM.n * LM.km).toFixed(5)}; if (p.x < 0.0 || p.y < 0.0 || p.x >= ${LN}.0 || p.y >= ${LN}.0) return vec4(0.0);
+  vec4 e = floor(texelFetch(tP, ivec2(p), 0) * 255.0 + 0.5); return e.r < 0.5 ? vec4(0.0) : textureLod(tV, vec3((1.0 + fract(p / exp2(e.g)) * ${LM.n}.0) / ${LM.n + 2}.0, e.r - 1.0), 0.0);
+}
 float seaToday(vec2 p) {
   float c = floor(texture2D(tS, p).r * 255.0 + 0.5); return step(max(texture2D(tH, p).r, level(c)), 0.0);
+}
+float surfAt(vec2 ll) {                                                   // the ice surface through a cubic B-spline, for smooth shading
+  vec2 xy = southXY(ll), n = vec2(${SO.hn}.0), p = vec2(xy.x + ${SO.half.toFixed(1)}, ${SO.half.toFixed(1)} - xy.y) / ${(2 * SO.half).toFixed(1)} * n - 0.5, i = floor(p), f = p - i, g = 1.0 - f, w0 = g * g * g / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec2 s0 = w0 + w1, s1 = w2 + w3, a = (i - 0.5 + w1 / s0) / n, b = (i + 1.5 + w3 / s1) / n; float l0 = floor(uSl), l1 = min(l0 + 1.0, ${SL - 1}.0);
+  #define ST(l) (s0.y * (s0.x * textureLod(tSs, vec3(a, l), 0.0).r + s1.x * textureLod(tSs, vec3(b.x, a.y, l), 0.0).r) + s1.y * (s0.x * textureLod(tSs, vec3(a.x, b.y, l), 0.0).r + s1.x * textureLod(tSs, vec3(b, l), 0.0).r))
+  return mix(ST(l0), ST(l1), uSl - l0);
 }
 void main() {
   vec3 n = normalize(vP), v = normalize(uCam - n); float mu = max(dot(n, v), 0.0);
@@ -306,8 +367,16 @@ void main() {
     col = mix(col, min(firn * mix(0.50, 1.0, clamp(relief(g + gt, lift * 1.3) / 1.2, 0.0, 1.15)), vec3(0.93)), alp);
   }
   // ice
-  vec3 ic = iceAt(vLL, vUv, c, c0, h); float ia = max(fwidth(ic.x), 0.01), ice = smoothstep(-ia * 0.6, ia * 0.6, ic.x) * mix(1.0, uAw, gMap);      // the small ice caps of today are in the satellite picture
-  if (ice > 0.0) {
+  vec3 ic = iceAt(vLL, vUv, c, c0, h); bool seam = abs(vLL.y + 60.0) < 2.0 * fwidth(vLL.y); float ia = seam ? 0.01 : max(fwidth(ic.x), 0.01), shore = 0.0, ice = smoothstep(-ia * 0.6, ia * 0.6, ic.x) * mix(1.0, uAw, gMap);      // the small ice caps of today are in the satellite picture
+  if (vLL.y < -60.0) {
+    vec2 dx = dFdx(vLL) * vec2(coslat, 1.0) * 111195.0, dy = dFdy(vLL) * vec2(coslat, 1.0) * 111195.0; float zs = surfAt(vLL), zx = dFdx(zs), zy = dFdy(zs), det = dx.x * dy.y - dx.y * dy.x;
+    vec2 gi = abs(det) > 1e-6 ? vec2(zx * dy.y - zy * dx.y, zy * dx.x - zx * dy.x) / det : vec2(0.0); gi *= min(1.0, 0.05 / max(length(gi), 1e-5)); float sh = mix(0.62, 1.0, relief(gi, 17.0) / 1.2);
+    vec3 snow = vec3(0.68, 0.72, 0.77); vec4 L = uLima > 0.5 ? limaAt(vLL) : vec4(snow / vec3(1.08, 1.12, 0.95), ice); float fa = seam ? 0.01 : max(fwidth(gFresh), 0.01), fresh = smoothstep(-fa * 0.6, fa * 0.6, gFresh);
+    col = mix(col, min(L.rgb * vec3(1.08, 1.12, 0.95), vec3(0.97)) * sh, L.a);                          // the picture, toned to the snow elsewhere
+    float over = fresh * max(1.0 - L.a, smoothstep(80.0, 300.0, abs(gOver))); col = mix(col, snow * sh, over); ice = max(L.a, fresh);      // ice where there is none now, or thick enough to bury what the picture shows
+    float e = (1.0 - smoothstep(0.0, 1.4, abs(gFresh) / fa)) * (1.0 - L.a) + (1.0 - smoothstep(0.0, 1.4, abs(gSd) / max(fwidth(gSd), 0.01))) * L.a * step(h, 0.0) * (1.0 - smoothstep(9.0, 16.0, uKmPx));      // the edge, and the line where the ice comes afloat
+    col = mix(col, vec3(0.20, 0.36, 0.52), 0.42 * e * uEdge); shore = smoothstep(0.12, 0.5, fwidth(L.a));
+  } else if (ice > 0.0) {
     vec2 dx = dFdx(vLL) * vec2(coslat, 1.0) * 111195.0, dy = dFdy(vLL) * vec2(coslat, 1.0) * 111195.0; float zs = mix(c.w + c.x + max(c.y, 0.0), ic.z, gMap), zx = dFdx(zs), zy = dFdy(zs), det = dx.x * dy.y - dx.y * dy.x;
     vec2 gi = abs(det) > 1e-6 ? vec2(zx * dy.y - zy * dx.y, zy * dx.x - zx * dy.x) / det : vec2(0.0); gi *= min(1.0, 0.05 / max(length(gi), 1e-5));
     float bare = exp(-max(ic.x, 0.0) / 28.0) * smoothstep(1600.0, 200.0, ic.y);   // darker, bluer ice toward the margin, where summer strips the snow
@@ -324,8 +393,8 @@ void main() {
   // today's coastline, for orientation, wherever the sea has been elsewhere
   if (uCoast > 0.0) {
     vec2 q = vec2(max(uKmPx * 0.75, uTexKm * 0.5) / uTexKm / ${N + 2}.0, 0.0); float here = step(today, 0.0);      // a line where the neighbours differ, not wherever the ground is near zero
-    float l = min(abs(seaToday(uvh + q.xy) - here) + abs(seaToday(uvh - q.xy) - here) + abs(seaToday(uvh + q.yx) - here) + abs(seaToday(uvh - q.yx) - here), 1.0) * smoothstep(1.0, 8.0, abs(dB));
-    col = mix(col, vec3(1.0, 0.74, 0.42), 0.5 * l * uCoast * (1.0 - smoothstep(5.0, 25.0, uKmPx) * 0.5));
+    float l = vLL.y < -60.0 ? shore * smoothstep(1.0, 8.0, abs(dB)) : min(abs(seaToday(uvh + q.xy) - here) + abs(seaToday(uvh - q.xy) - here) + abs(seaToday(uvh + q.yx) - here) + abs(seaToday(uvh - q.yx) - here), 1.0) * smoothstep(1.0, 8.0, abs(dB));
+    col = mix(col, vLL.y < -60.0 ? vec3(0.88, 0.50, 0.20) : vec3(1.0, 0.74, 0.42), 0.5 * l * uCoast * (1.0 - smoothstep(5.0, 25.0, uKmPx) * 0.5));
   }
   // light: a soft sun over the viewer's shoulder, so no part of the Earth in view is in darkness; air thickens toward the edge
   float day = 0.42 + 0.66 * max(dot(n, uSun), 0.0), far = smoothstep(0.02, 0.6, length(uCam) - 1.0), edge = pow(1.0 - mu, 3.0);
@@ -394,22 +463,62 @@ function dress(n) {
   const m = HAS.m.has(n.k) && best(n, 'm'); if (m) { u.tM.value = m[0].t; u.uM.value.set(m[1], m[2], m[3]); u.uTexM.value = 180 / 2 ** m[4] / N * 111.195; } else u.tM.value = ZERO_S;
   n.mesh.visible = true;
 }
+/* ---- the picture of Antarctica (LIMA, 240 m) on its own polar plane: the tiles in view sit in one array texture, a small table says which serves where ---- */
+const lima = (() => {
+  const CAP = Math.max(screen.width, screen.height) < 1000 ? 40 : 64, T = LM.n + 2, has = Object.values(LM.tiles).map(l => new Set(l)), gl = renderer.getContext(), raw = gl.createTexture(), tex = new THREE.DataArrayTexture(null, T, T, CAP), tab = new Uint8Array(LN * LN * 4), table = new THREE.DataTexture(tab, LN, LN, THREE.RGBAFormat, THREE.UnsignedByteType);
+  renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, raw); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.SRGB8_ALPHA8, T, T, CAP);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+  Object.assign(renderer.properties.get(tex), { __webglTexture: raw, __webglInit: true }); U.tV.value = tex; U.tP.value = table; table.needsUpdate = true;
+  const at = new Map(), free = Array.from({ length: CAP }, (_, i) => CAP - 1 - i), top = LM.levels - 1, geo = new Map(), key = (l, x, y) => `${l}/${x}_${y}`; let going = 0, asked = [], sum = '';
+  const ground = (x, y) => { const r = Math.hypot(x, y), t = r * SO.kt; let c = 2 * Math.atan(t); for (let i = 0; i < 4; i++) { const q = SO.e * Math.cos(c); c = 2 * Math.atan(t * ((1 - q) / (1 + q)) ** (SO.e / 2)); } return dirOf(Math.atan2(x, y) / RAD, c / RAD - 90); };
+  const shape = (l, x, y, k) => { let g = geo.get(k); if (!g) { const w = LM.n * LM.km * 2 ** l, p = []; for (const a of [0, .5, 1]) for (const b of [0, .5, 1]) p.push(ground(LM.x0 + (x + a) * w, LM.y1 - (y + b) * w)); const c = p.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / 9); g = { c, r: Math.max(...p.map(q => q.distanceTo(c))) + 0.003 }; geo.set(k, g); } return g; };
+  function need(l, x, y) { const k = key(l, x, y), t = at.get(k); if (t) { t.used = frameNo; return; } if (has[l].has(`${x}_${y}`)) asked.push([l, k]); }
+  function fetchSome() {
+    asked.sort((a, b) => b[0] - a[0]);
+    for (const [, k] of asked) {
+      if (going >= 6) break; if (at.has(k)) continue;
+      let layer = free.pop(); if (layer === undefined) { let old = null; for (const [q, t] of at) if (t.ready && t.used < frameNo && q[0] !== String(top) && (!old || t.used < at.get(old).used)) old = q; if (!old) break; layer = at.get(old).layer; at.delete(old); sum = ''; }
+      const t = { layer, used: frameNo, ready: false }; at.set(k, t); going++; inFlight++;
+      fetch(`data/s/${k}.webp?v=${TL.stamp || 0}`).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(b => {
+        renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, raw); for (const [q, v] of [[gl.UNPACK_FLIP_Y_WEBGL, false], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false], [gl.UNPACK_ALIGNMENT, 4]]) gl.pixelStorei(q, v);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, T, T, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); b.close(); t.ready = true;
+      }).catch(e => { t.failed = true; failed++; console.warn('picture', k, e.message); }).finally(() => { going--; inFlight--; dirty = true; });
+    }
+  }
+  function update(pos, R, pxAng) {                                    // after the frustum is set
+    if (Math.asin(clamp(pos.y / R, -1, 1)) / RAD - Math.acos(1 / R) / RAD > -60) return;                    // Antarctica is behind the horizon
+    let leaves, f = 1; const hor = 1 / R;
+    const walk = (l, x, y) => {
+      const k = key(l, x, y); if (l < top) { const g = shape(l, x, y, k); if (g.c.dot(pos) / R + g.r < hor) return; _sph.set(g.c, g.r); if (!frustum.intersectsSphere(_sph)) return; if (!has[l].has(`${x}_${y}`)) { leaves.push([l, x, y, null]); return; }
+        if (l === 0 || LM.km * 2 ** l / RE < 1.15 * f * Math.max(g.c.distanceTo(pos) - g.r, R - 1) * pxAng) { leaves.push([l, x, y, k]); return; } }
+      for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) walk(l - 1, 2 * x + a, 2 * y + b);
+    };
+    do { leaves = []; walk(top, 0, 0); f *= 1.35; } while (leaves.filter(q => q[3]).length > CAP - 10 && f < 40);
+    asked = []; need(top, 0, 0); const root = at.get(key(top, 0, 0)); let s = root?.ready ? 'r' : '';
+    for (const q of leaves) { if (q[3]) need(q[0], q[1], q[2]); let [l, x, y] = q; q.src = null; if (q[3]) for (; l <= top; l++, x >>= 1, y >>= 1) { const t = at.get(key(l, x, y)); if (t?.ready) { t.used = frameNo; q.src = [t.layer + 1, l]; break; } } s += `|${q[0]},${q[1]},${q[2]}:${q.src}`; }
+    fetchSome(); if (!root?.ready) return; U.uLima.value = 1; if (s === sum) return; sum = s;
+    for (let i = 0; i < tab.length; i += 4) { tab[i] = root.layer + 1; tab[i + 1] = top; }
+    for (const q of leaves) { const n = 1 << q[0], v = q.src || [0, 0]; for (let y = q[2] * n; y < (q[2] + 1) * n; y++) for (let x = q[1] * n; x < (q[1] + 1) * n; x++) { const i = (y * LN + x) * 4; tab[i] = v[0]; tab[i + 1] = v[1]; } }
+    table.needsUpdate = true;
+  }
+  return { update, at, CAP };
+})();
 const frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _sph = new THREE.Sphere(), _q = new THREE.Vector3(); let shown = [];
 function selectTiles() {
   frameNo++; for (const n of shown) n.mesh && (n.mesh.visible = false); shown = []; queue = queue.filter(q => { q.n.state[q.kind] = undefined; return false; });
   frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  const cam = camera.position, R = cam.length(), [clon, clat] = llOf(cam), pxAng = 2 * Math.tan(camera.fov * RAD / 2) / (canvas.clientHeight * pr), hor = 1 / R;
+  const eye = camera.position, R = eye.length(), [clon, clat] = llOf(eye), pxAng = 2 * Math.tan(camera.fov * RAD / 2) / (canvas.clientHeight * pr), hor = 1 / R;
   const walk = n => {
     const dl = ((clon - (n.west + n.s / 2) + 540) % 360) - 180, lon = n.west + n.s / 2 + clamp(dl, -n.s / 2, n.s / 2), lat = clamp(clat, n.north - n.s, n.north), near = dirOf(lon, lat, _q);
-    if (n.z > 1 && near.dot(cam) / R < hor - 0.02 && n.c.dot(cam) / R + n.r < hor) return;        // behind the horizon
+    if (n.z > 1 && near.dot(eye) / R < hor - 0.02 && n.c.dot(eye) / R + n.r < hor) return;        // behind the horizon
     _sph.set(n.c, n.r); if (!frustum.intersectsSphere(_sph)) return;
-    n.used = frameNo; const dist = Math.max(near.distanceTo(cam), R - 1), texel = n.s / N * RAD, coarseEnough = texel < 1.4 * dist * pxAng;
+    n.used = frameNo; const dist = Math.max(near.distanceTo(eye), R - 1), texel = n.s / N * RAD, coarseEnough = texel < 1.4 * dist * pxAng;
     want(n, 'h', n.z * 10 + dist); want(n, 'c', n.z * 10 + dist + 1); want(n, 'i', n.z * 10 + dist); want(n, 'm', n.z * 10 + dist);
     if (!coarseEnough && n.z < 5 && n.tex.h) { for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) walk(node(n.z + 1, n.x * 2 + i, n.y * 2 + j)); return; }
     dress(n); shown.push(n);
   };
-  walk(node(0, 0, 0)); walk(node(0, 1, 0)); pump();
-  if (cam.dist * RE < 5500) for (const [k, lo, la] of [['na', -100, 60], ['eu', 30, 65]]) if (!edges[k].fine && !edges[k].busy && dirOf(lo, la, _q).dot(cam) / R > 0.66) { edges[k].busy = true; loadEdge(k, true).then(t => { U[k === 'na' ? 'tNa' : 'tEu'].value = t; if (probe) probe.g = null; dirty = true; }, e => console.warn('edge', e)); }
+  walk(node(0, 0, 0)); walk(node(0, 1, 0)); pump(); lima.update(eye, R, pxAng);
+  if (cam.dist * RE < 5500) for (const [k, lo, la] of [['na', -100, 60], ['eu', 30, 65]]) if (!edges[k].fine && !edges[k].busy && dirOf(lo, la, _q).dot(eye) / R > 0.66) { edges[k].busy = true; loadEdge(k, true).then(t => { U[k === 'na' ? 'tNa' : 'tEu'].value = t; if (probe) probe.g = null; dirty = true; }, e => console.warn('edge', e)); }
   if (!alps.fine && !alps.busy && cam.dist * RE < 3600 && Math.hypot(clat - 46.5, (((clon - 10.5 + 540) % 360) - 180) * 0.7) < 14) { alps.busy = true; loadAlps(true).then(t => { U.tA.value = t; if (probe) probe.g = null; dirty = true; }, e => console.warn('alps', e)); }
   if (nodes.size > 420) for (const [k, n] of [...nodes].sort((a, b) => a[1].used - b[1].used).slice(0, nodes.size - 340)) {
     if (n.z < 2 || n.used === frameNo || Object.values(n.state).includes('loading')) continue;
@@ -514,7 +623,7 @@ let stageNow = null; const seaY = k => 14 + 78 * clamp(-seriesAt(k, 'sea') / 116
 let ready = false, full = false, wanted = null;                                      // before the other steps are here, a chosen time is remembered
 function setTime(k) {
   if (!ready && k < KMAX) { wanted = k; k = KMAX; }
-  ka = clamp(k, 0, KMAX); U.uL.value = (KMAX - ka) / 0.5; U.uKa.value = ka; U.uAL.value = clamp(TA.ages[0] - ka, 0, TA.ages.length - 1); U.uAw.value = alpsWeight(ka); U.uNl.value = edgeLayer(META.margins.na, ka); U.uEl.value = edgeLayer(META.margins.eu, ka); dirty = true;
+  ka = clamp(k, 0, KMAX); U.uL.value = (KMAX - ka) / 0.5; U.uKa.value = ka; U.uAL.value = clamp(TA.ages[0] - ka, 0, TA.ages.length - 1); U.uAw.value = alpsWeight(ka); U.uNl.value = edgeLayer(META.margins.na, ka); U.uEl.value = edgeLayer(META.margins.eu, ka); U.uSl.value = southLayer(ka); dirty = true;
   $('time').textContent = dateText(ka); $('clock').textContent = calendar(ka);
   const st = stageAt(ka); if (st !== stageNow) { stageNow = st; $('stageName').textContent = st.name; $('stageText').textContent = st.text; document.querySelectorAll('.stage').forEach(b => b.classList.toggle('on', b.dataset.k === st.name)); }
   const p = (1 - ka / KMAX) * 100; const c = $('col'); $('time-bar').style.setProperty('--p', p + '%'); c.setAttribute('aria-valuenow', Math.round(p * 10)); c.setAttribute('aria-valuetext', dateText(ka));
@@ -560,6 +669,10 @@ function groundAt(lon, lat) {                                         // from th
   return null;
 }
 function stateAt(g, lon, lat, k) {                                    // mirrors the shader
+  if (lat < -60) {
+    const q = southAt(g, lon, lat, k); if (q.s > 0) return { is: q.fl ? 'shelf' : 'ice', H: q.H, z: q.z, dB: q.dB };
+    return Math.max(g.h, g.lev) + q.dB < 0 ? { is: 'sea', depth: Math.max(-(g.h + q.dB), 0), dB: q.dB } : { is: 'land', z: g.h + q.dB, dB: q.dB };
+  }
   const c = coarseAt(lon, lat, k), c0 = coarseAt(lon, lat, 0), w = (1 - smooth(15, 70, Math.abs(c[2] - c0[2]))) * (1 - smooth(3, 7, k)), s = mix(c[2], g.edge, w);
   const Hc = Math.max(c[1], 0) * smooth(-20, 60, c[2]), H = mix(Hc, Math.max(g.ice + c[1] - c0[1], 0), w);
   const [ms, mw] = mappedAt(lon, lat, k), se = mix(s, ms, mw); let Hx = H, z = mix(c[3] + c[0] + Hc, g.h + c[0] + H, w); if (mw > 0) { const Hm = taper(c[1], ms); Hx = mix(H, Hm, mw); z = mix(z, c[3] + c[0] + Hm, mw); }
@@ -570,7 +683,7 @@ function stateAt(g, lon, lat, k) {                                    // mirrors
   if (g.h < -12 && g.lev > 3) return { is: 'basin', z: g.h, dB: c[0] };         // below today's sea behind a barrier: Caspian, Dead Sea
   return { is: 'land', z: g.h + c[0], dB: c[0] };
 }
-const NAMES = { ice: 'Under ice', sea: 'Sea', lake: 'Lake, cut off from the sea', land: 'Land', basin: 'Basin the ocean does not reach' }, COL = { ice: '#dfe9f2', sea: '#1d5b86', lake: '#5fa3b8', land: '#8a9a5b', basin: '#a08d6a' };
+const NAMES = { ice: 'Under ice', shelf: 'Ice shelf, afloat on the sea', sea: 'Sea', lake: 'Lake, cut off from the sea', land: 'Land', basin: 'Basin the ocean does not reach' }, COL = { ice: '#dfe9f2', shelf: '#8cc3de', sea: '#1d5b86', lake: '#5fa3b8', land: '#8a9a5b', basin: '#a08d6a' };
 function setProbe(ll) { probe = ll && { lon: ll[0], lat: ll[1] }; $('probe').hidden = !probe; document.body.classList.toggle('probing', !!probe); pin.visible = !!probe; if (probe) { dirOf(probe.lon, probe.lat, pin.position); probe.g = null; drawProbe(); keepInView(); } dirty = true; }
 function keepInView() {                                               // on a small screen the panel must not hide the place it is about
   if (!narrow()) return; const v = pin.position.clone().project(camera), x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, top = $('probe').getBoundingClientRect().top, head = document.querySelector('.moment').getBoundingClientRect().bottom;
@@ -585,7 +698,7 @@ function landText(lon, lat, s) {                                      // vegetat
     H.forEach((q, i) => { if (q !== last) { if (last) bar += `<rect x="${a / H.length * W}" width="${(i - a) / H.length * W + 0.3}" height="12" fill="${last}"/>`; a = i; last = q; } }); bar += `<rect x="${a / H.length * W}" width="${(H.length - a) / H.length * W}" height="12" fill="${last}"/>`;
     o += `<h3 class="sub">Vegetation</h3><p><i class="sw" style="background:${BIO[b].col}"></i><b>${BIO[b].name}</b>${now ? ', where people have not cleared it' : !near.length ? (share > 0.6 ? ', on models alone' : ', on models alone, which disagree') : share > 0.7 ? ', fairly well supported' : share > 0.45 ? ', likely, but the evidence is mixed' : ', a guess: the evidence disagrees'}.</p><svg viewBox="0 0 ${W} 14" role="img" aria-label="Vegetation here through time">${bar}<rect x="${clamp(stepAt(ka) / (TIMES.length - 1) * W - 1, 0, W - 2)}" y="-1" width="2" height="15" fill="#fff"/></svg>`;
   }
-  if (near.length && s.is !== 'ice') o += `<p class="note">Pollen nearby${now ? '' : ' at that time'}: ${near.map(([q, km]) => `<i class="sw" style="background:${BIO[siteAt(q, ka) - 1].col}"></i>${esc(q[2].replaceAll('_', ' '))} (${km < 5 ? 'here' : fmt(km) + ' km'}), ${BIO[siteAt(q, ka) - 1].name.toLowerCase()}`).join('; ')}.</p>`;
+  if (near.length && s.is !== 'ice' && s.is !== 'shelf') o += `<p class="note">Pollen nearby${now ? '' : ' at that time'}: ${near.map(([q, km]) => `<i class="sw" style="background:${BIO[siteAt(q, ka) - 1].col}"></i>${esc(q[2].replaceAll('_', ' '))} (${km < 5 ? 'here' : fmt(km) + ' km'}), ${BIO[siteAt(q, ka) - 1].name.toLowerCase()}`).join('; ')}.</p>`;
   else if (s.is === 'land') o += `<p class="note">No pollen of this age within 400 km to check it.</p>`;
   o += `<h3 class="sub">Climate</h3>`; if (!now) o += `<p>Temperature <b>${sign(c.dT)} °C</b> against the last two centuries before 1950 (give or take ${d2.toFixed(1)})${Math.abs(c.dT) < d2 ? ', too small a change to be sure of' : ''}.</p>`;
   if (s.is === 'land') { const r5 = v => fmt(v < 100 ? Math.round(v / 5) * 5 : Math.round(v / 10) * 10); o += `<p>Rain and snow about <b>${r5(c.rain)} mm</b> a year${now ? '' : `, today ${r5(c0.rain)} mm`}, from a model.${inSahara(lon, lat) && ka > 4 && ka < 15 ? ' That is too little: this model does not reproduce the green Sahara.' : ''}</p>`; }
@@ -599,9 +712,9 @@ function drawProbe() {
   if (!probe.g || probe.g.km !== g.km || probe.g.edge !== g.edge || probe.g.mapped !== g.mapped) { probe.g = g; probe.bio = null; probe.hist = []; for (let k = KMAX; k > -0.01; k -= 0.1) probe.hist.push(stateAt(g, lon, lat, Math.max(k, 0))); }
   const s = stateAt(probe.g, lon, lat, ka), H = probe.hist, W = 268, runs = [];
   H.forEach((q, i) => { const r = runs[runs.length - 1]; if (r && r.is === q.is) r.b = i; else runs.push({ is: q.is, a: i, b: i }); });
-  const ev = runs.slice(1).map((r, i) => `<li><b>${fmt(Math.round((KMAX - (r.a - 0.5) / 10) * 10) * 100)}</b> years ago: ${{ ice: 'covered by ice', sea: runs[i].is === 'ice' ? 'the ice left, the sea came in' : 'flooded by the sea', lake: 'cut off as a lake', basin: 'cut off from the ocean', land: runs[i].is === 'ice' ? 'free of ice' : 'became dry land' }[r.is]}</li>`);
+  const ev = runs.slice(1).map((r, i) => `<li><b>${fmt(Math.round((KMAX - (r.a - 0.5) / 10) * 10) * 100)}</b> years ago: ${{ ice: runs[i].is === 'shelf' ? 'the ice settled on the ground' : 'covered by ice', shelf: 'the ice came afloat', sea: runs[i].is === 'ice' || runs[i].is === 'shelf' ? 'the ice left, the sea came in' : 'flooded by the sea', lake: 'cut off as a lake', basin: 'cut off from the ocean', land: runs[i].is === 'ice' ? 'free of ice' : 'became dry land' }[r.is]}</li>`);
   const bar = runs.map(r => `<rect x="${r.a / (H.length - 1) * W}" y="0" width="${Math.max((r.b - r.a + 1) / (H.length - 1) * W, 1)}" height="12" fill="${COL[r.is]}"/>`).join('');
-  const now = { ice: `ice <b>${m0(s.H)} m</b> thick, its surface <b>${m0(s.z)} m</b> above the sea`, sea: `water <b>${m0(s.depth)} m</b> deep`, lake: `up to <b>${m0(s.depth)} m</b> deep`, land: `<b>${m0(s.z)} m</b> above the sea of the time`, basin: `its floor lies <b>${m0(-s.z)} m</b> below today’s sea level. Lakes in such basins, like the Caspian, are drawn as they are today` }[s.is];
+  const now = { shelf: `ice <b>${m0(s.H)} m</b> thick, afloat; its surface <b>${m0(s.z)} m</b> above the sea`, ice: `ice <b>${m0(s.H)} m</b> thick, its surface <b>${m0(s.z)} m</b> above the sea`, sea: `water <b>${m0(s.depth)} m</b> deep`, lake: `up to <b>${m0(s.depth)} m</b> deep`, land: `<b>${m0(s.z)} m</b> above the sea of the time`, basin: `its floor lies <b>${m0(-s.z)} m</b> below today’s sea level. Lakes in such basins, like the Caspian, are drawn as they are today` }[s.is];
   $('probeBody').innerHTML = `<p class="where">${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(2)}° ${lon >= 0 ? 'E' : 'W'}</p>
     <h3>${NAMES[s.is]}</h3><p>${dateText(ka)}: ${now}.</p>
     <svg viewBox="0 0 ${W} 26" role="img" aria-label="Land, sea and ice here through time">${bar}<rect x="${clamp((KMAX - ka) / KMAX * W - 1, 0, W - 2)}" y="-1" width="2" height="15" fill="#fff"/><text x="0" y="24">21,000 years ago</text><text x="${W}" y="24" text-anchor="end">today</text></svg>
@@ -609,7 +722,7 @@ function drawProbe() {
     ${g.mapped > 0.5 ? `<p class="mapped">Inside the mapped edge of the mountain glaciers at their largest, some time between 57,000 and 14,000 years ago (GLACIMONTIS). ${inAlps ? 'The moving ice here is a simulation and does not always agree with it.' : 'No model of its melting is included, so it is not in the bar above.'}</p>` : ''}
     ${landText(lon, lat, s)}
     <h3 class="sub">How this is known</h3>
-    <p>Ground today <b>${m0(g.h)} m</b>, observed (ETOPO 2022, ${g.km < 1.5 ? '1 km' : 'about ' + Math.round(g.km) + ' km at this zoom'}). Change of ground against sea since then <b>${m0(-s.dB)} m</b>, modelled (${lon > -156 && lon < -45 && lat > 38 && mappedAt(lon, lat, ka)[1] > 0.5 ? 'ICE-NADI-1, a preprint' : 'ICE-7G'}, about 110 km, every 500 years).${inAlps ? ' Alpine ice: modelled (Seguinot and others 2018, 1 km, every 1,000 years).' : ''}${mappedAt(lon, lat, ka)[1] > 0.5 && H.some(q => q.is === 'ice') ? ` Edge of the ice: mapped (${lon < -30 ? 'NADI-1, every 500 years' : 'DATED-1, every 1,000 years'}); its thickness: modelled.` : ''}</p>
+    <p>Ground today <b>${m0(g.h)} m</b>, observed (ETOPO 2022, ${g.km < 1.5 ? '1 km' : 'about ' + Math.round(g.km) + ' km at this zoom'}). Change of ground against sea since then <b>${m0(-s.dB)} m</b>, modelled (${lon > -156 && lon < -45 && lat > 38 && mappedAt(lon, lat, ka)[1] > 0.5 ? 'ICE-NADI-1, a preprint' : 'ICE-7G'}, about 110 km, every 500 years).${inAlps ? ' Alpine ice: modelled (Seguinot and others 2018, 1 km, every 1,000 years).' : ''}${lat < -60 && H.some(q => q.is === 'ice' || q.is === 'shelf') ? ` Ice in Antarctica: today’s thickness is measured (ETOPO 2022); its change is modelled (PISM, Albrecht and others 2020, 16 km, every 1,000 years) and, near dated rocks and ice cores, corrected to them. ${lon < 0 || lon > 158 ? 'Where it rested on the ground is mapped for 20,000, 15,000, 10,000 and 5,000 years ago (RAISED 2014), with straight interpolation between.' : 'How far it reached beyond today’s edge is modelled here too.'} Only today’s ice shelves are shown.` : ''}${mappedAt(lon, lat, ka)[1] > 0.5 && H.some(q => q.is === 'ice') ? ` Edge of the ice: mapped (${lon < -30 ? 'NADI-1, every 500 years' : 'DATED-1, every 1,000 years'}); its thickness: modelled.` : ''}</p>
     <p>Vegetation: today’s natural vegetation, changed where models or pollen say so. Temperature: a reanalysis of climate proxies (LGMR, 200-year steps). Rain: a climate model (Beyer 2020, 1,000-year steps).</p>
     <p class="note">Read the dates as good to several centuries at best. Erosion, sediment and tides are not included.</p>`;
 }
@@ -716,8 +829,8 @@ await (async function whole() {                                       // the oth
   await Promise.all([pool('raw', `data/${TC.file}?v=${TL.stamp || 0}`).then(im => readCoarse(im, TC.cols, TIMES.length)).then(d => { coarse.F = d.F; coarse.tex.image.data = d.H; coarse.tex.needsUpdate = true; }),
     put(landT, 'land'), loadAlps(false).then(t => { U.tA.value = t; }), loadEdge('na', false).then(t => { U.tNa.value = t; }), loadEdge('eu', false).then(t => { U.tEu.value = t; })]);
   ready = true; document.body.classList.add('ready'); performance.mark('moves'); setTime(wanted ?? ka); moving();
-  await Promise.all([put(climT, 'climate'), put(bioT, 'biome')]); full = true; performance.mark('whole'); if (probe) { probe.g = null; drawProbe(); } dirty = true;
+  await Promise.all([loadSouth(false).then(t => { U.tSg.value = t.tg; U.tSs.value = t.ts; dirty = true; }), put(climT, 'climate'), put(bioT, 'biome')]); full = true; performance.mark('whole'); if (probe) { probe.g = null; drawProbe(); } dirty = true;
 })();
-if (DEBUG) window.__dbg = { cam, U, nodes, setTime, setProbe, flyTo, frame, groundAt, stateAt, coarseAt, climateAt, biomeAt, show, dots, siteUnder, get sites() { return sites; }, loadSites, groundUnder, stopSpin, camera, renderer, placeCamera, get shown() { return shown; }, get inFlight() { return inFlight; }, get queue() { return queue.length; }, get failed() { return failed; }, get ka() { return ka; }, get playing() { return playing; }, get pr() { return pr; },
+if (DEBUG) window.__dbg = { cam, U, lima, southAt, nodes, setTime, setProbe, flyTo, frame, groundAt, stateAt, coarseAt, climateAt, biomeAt, show, dots, siteUnder, get sites() { return sites; }, loadSites, groundUnder, stopSpin, camera, renderer, placeCamera, get shown() { return shown; }, get inFlight() { return inFlight; }, get queue() { return queue.length; }, get failed() { return failed; }, get ka() { return ka; }, get playing() { return playing; }, get pr() { return pr; },
   async view(k, lon, lat, km, tilt = 0, head = 0) { stopSpin(); fly = null; setPlaying(false); setTime(k); Object.assign(cam, { lon, lat, dist: km / RE, tilt, head }); placeCamera(); return this.settle(); },
   async settle(ms = 15000) { const t0 = performance.now(); let calm = 0; while (performance.now() - t0 < ms && calm < 3) { dirty = true; frame(last + 16, true); calm = inFlight || queue.length ? 0 : calm + 1; await new Promise(r => setTimeout(r, 25)); } return { ms: Math.round(performance.now() - t0), tiles: shown.length, failed }; } };
