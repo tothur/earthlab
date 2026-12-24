@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLACES, STAGES, VIEWS, STORIES } from './story.js?v=202612241600';
+import { PLACES, STAGES, VIEWS, STORIES } from './story.js?v=202612250900';
 
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
@@ -9,7 +9,7 @@ const DEBUG = new URLSearchParams(location.search).has('debug');
 const capture = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch (_) { /* the pointer is already gone */ } };
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('earthlab.' + k); localStorage.setItem('earthlab.' + k, v); } catch (_) { return null; } };
 
-const META = await fetch('data/meta.json', { cache: 'no-store' }).then(r => r.json());
+const META = await (window.__meta || fetch('data/meta.json', { cache: 'no-cache' }).then(r => r.json()));
 const TC = META.coarse, TL = META.tiles, N = TL.n, TIMES = TC.times, KMAX = TIMES[0];
 const HAS = Object.fromEntries(['h', 'i', 'c', 'm'].map(k => [k, new Set(Object.entries(TL[k] || {}).flatMap(([z, l]) => l.map(t => `${z}/${t}`)))]));
 const urlOf = (kind, k) => `data/${kind}/${k}.webp?v=${TL.stamp || 0}`;                 // the build's time: no stale tiles after a rebuild
@@ -59,21 +59,31 @@ const pool = (() => {
   return (kind, u, arg) => new Promise((ok, no) => { const id = next++; waiting.set(id, [ok, no]); ws[id % ws.length].postMessage({ id, kind, arg, url: new URL(u, location.href).href }); });
 })();
 
+/* ---- a quick start: the globe opens on one moment, so first only that step is fetched (data/first_*.webp, pipeline/first.py) and stands in
+        for all the others; whole() then brings the full sheets.  Until `ready` the clock waits at the first step ---- */
+const FIRST = k => `data/first_${k}.webp?v=${TL.stamp || 0}`, one1 = { cols: 1, rows: 1, layers: 1 };
+const firstOf = { coarse: pool('raw', FIRST('coarse')), land: pool('sheet', FIRST('land'), one1), alps: pool('alps', FIRST('alps'), one1), na: pool('edge', FIRST('na'), { ...one1, layers: 3 }), eu: pool('edge', FIRST('eu'), { ...one1, layers: 3 }) };
+const repeat = (o, n) => { const r = new o.constructor(o.length * n); for (let i = 0; i < n; i++) r.set(o, i * o.length); return r; };
+const breathe = () => new Promise(r => setTimeout(r));
+
 /* ---- the moving fields (ICE-7G): one array texture, a layer per 500 years: dB, H, M, and today's bare ground ---- */
-const coarse = await (async () => {
-  const im = await pool('raw', `data/${TC.file}?v=${TL.stamp || 0}`), { nx, ny, cols, fields, base } = TC, L = TIMES.length, W = im.w, D = im.px;
-  const F = new Float32Array(L * nx * ny * 4), B = new Float32Array(nx * ny);
+async function readCoarse(im, cols, L) {
+  const { nx, ny, fields, base } = TC, W = im.w, D = im.px, F = new Float32Array(L * nx * ny * 4), B = new Float32Array(nx * ny), H = new Uint16Array(F.length);
   for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const a = (y * W + x) * 4 + 2, b = (y * W + cols * nx + x) * 4 + 2; B[y * nx + x] = (D[a] << 8 | D[b]) * base.step + base.off;
   }
-  for (let i = 0; i < L; i++) for (let k = 0; k < 3; k++) {
+  for (let i = 0; i < L; i++) { if (L > 1) await breathe(); for (let k = 0; k < 3; k++) {
     const y0 = Math.floor(i / cols) * ny, x0 = k * cols * nx + (i % cols) * nx, f = fields[k];
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
       const p = ((y0 + y) * W + x0 + x) * 4; F[((i * ny + y) * nx + x) * 4 + k] = (D[p] << 8 | D[p + 1]) * f.step + f.off;
     }
   }
-  for (let i = 0; i < L; i++) for (let j = 0; j < nx * ny; j++) F[(i * nx * ny + j) * 4 + 3] = B[j];
-  const H = new Uint16Array(F.length); for (let i = 0; i < F.length; i++) H[i] = THREE.DataUtils.toHalfFloat(F[i]);
+  for (let j = 0; j < nx * ny; j++) F[(i * nx * ny + j) * 4 + 3] = B[j];
+  for (let j = i * nx * ny * 4, e = j + nx * ny * 4; j < e; j++) H[j] = THREE.DataUtils.toHalfFloat(F[j]); }
+  return { F, H };
+}
+const coarse = await (async () => {
+  const L = TIMES.length, { nx, ny } = TC, d = await readCoarse(await firstOf.coarse, 1, 1), F = repeat(d.F, L), H = repeat(d.H, L);
   const t = new THREE.DataArrayTexture(H, nx, ny, L); t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.internalFormat = 'RGBA16F';
   t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
   return { tex: t, F, nx, ny };
@@ -93,8 +103,8 @@ function coarseAt(lon, lat, ka) {                                     // the sam
         (log2, r g b); climate: temperature change, its spread, root of the yearly rain; biome: likeliest biome, its share, pollen nearby ---- */
 const LAND = META.land, BIO = LAND.biomes.map((name, i) => ({ name, col: ['#0f7a45', '#5aa63c', '#a4cf62', '#2f8f98', '#df9f38', '#f0dc84', '#f7ecd6', '#b3a8dc'][i] })), LS = LAND.scale;
 const [landT, climT, bioT] = await Promise.all(['land', 'climate', 'biome'].map(async k => {
-  const d = await pool('sheet', `data/${k}.webp?v=${TL.stamp || 0}`, { cols: LAND.cols, rows: LAND.rows, layers: TIMES.length }), t = new THREE.DataArrayTexture(d.o, d.nx, d.ny, TIMES.length);
-  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.internalFormat = 'RGBA8'; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return { t, o: d.o };
+  const { nx, ny } = LAND, o = k === 'land' ? repeat((await firstOf.land).o, TIMES.length) : new Uint8Array(nx * ny * TIMES.length * 4), t = new THREE.DataArrayTexture(o, nx, ny, TIMES.length);
+  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.internalFormat = 'RGBA8'; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return { t, o };
 }));
 const stepAt = k => clamp((KMAX - k) / (TIMES[0] - TIMES[1]), 0, TIMES.length - 1);
 function climateAt(lon, lat, k) {                                     // { dT, sd, rain }: linear between cells and steps
@@ -111,12 +121,13 @@ function biomeAt(lon, lat, k) {                                       // as in t
 
 /* ---- the Alpine icefield (Seguinot et al. 2018): a layer per 1000 years.  A 4 km version at once, the 1 km one when you come near ---- */
 const TA = META.alps, alps = { tex: null, fine: false };
-async function loadAlps(fine) {
-  const d = await pool('alps', `data/${fine ? 'alps' : 'alps_lo'}.webp?v=${TL.stamp || 0}`, { cols: TA.cols, rows: TA.rows, layers: TA.ages.length });
+async function loadAlps(fine, first) {
+  const d = first ? await firstOf.alps : await pool('alps', `data/${fine ? 'alps' : 'alps_lo'}.webp?v=${TL.stamp || 0}`, { cols: TA.cols, rows: TA.rows, layers: TA.ages.length });
+  if (first) d.o = repeat(d.o, TA.ages.length); else if (!fine && alps.fine) return alps.tex;
   const t = new THREE.DataArrayTexture(d.o, d.nx, d.ny, TA.ages.length); t.format = THREE.RGFormat; t.type = THREE.HalfFloatType; t.internalFormat = 'RG16F'; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   alps.tex?.dispose(); Object.assign(alps, { tex: t, d, fine }); return t;
 }
-await loadAlps(false);
+await loadAlps(false, true);
 const alpsWeight = k => smooth(0, 0.5, k);                            // today's glaciers are in the satellite picture already
 function alpsAt(lon, lat, k) {                                        // as in the shader: [distance inside the edge (km), thickness (m)]
   const { o, nx, ny } = alps.d, x = (lon - TA.west) / (TA.east - TA.west) * nx - 0.5, y = (TA.north - lat) / (TA.north - TA.south) * ny - 0.5; if (x < -0.5 || y < -0.5 || x > nx - 0.5 || y > ny - 0.5 || !alpsWeight(k)) return [-16, 0];
@@ -130,12 +141,13 @@ function alpsAt(lon, lat, k) {                                        // as in t
 /* ---- mapped edges of the great ice sheets (NADI-1, DATED-1): signed distance to the edge, a layer per map, on equal-area grids
         around the pole; the last layer says where the map counts.  12 km cells at once, 6 km when you come near ---- */
 const edges = {};
-async function loadEdge(k, fine) {
-  const E = META.margins[k], d = await pool('edge', `data/edge_${k}${fine ? '' : '_lo'}.webp?v=${TL.stamp || 0}`, E);
+async function loadEdge(k, fine, first) {
+  const E = META.margins[k], d = first ? await firstOf[k] : await pool('edge', `data/edge_${k}${fine ? '' : '_lo'}.webp?v=${TL.stamp || 0}`, E);
+  if (first) { const n = d.nx * d.ny, o = repeat(d.o.subarray(0, n), E.layers); o.set(d.o.subarray(2 * n), (E.layers - 1) * n); d.o = o; } else if (!fine && edges[k].fine) return edges[k].tex;
   const t = new THREE.DataArrayTexture(d.o, d.nx, d.ny, E.layers); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.internalFormat = 'R8'; t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   edges[k]?.tex.dispose(); edges[k] = { E, tex: t, d, fine }; return t;
 }
-await Promise.all([loadEdge('na', false), loadEdge('eu', false)]);
+await Promise.all([loadEdge('na', false, true), loadEdge('eu', false, true)]);
 const edgeLayer = (E, k) => { const A = E.ages; if (k >= A[0]) return 0; for (let i = 1; i < A.length; i++) if (k >= A[i]) return i - 1 + (A[i - 1] - k) / (A[i - 1] - A[i]); return A.length - 1; };
 const taper = (H, d) => { const cap = 126 * Math.sqrt(Math.max(d, 0)); return mix(Math.min(Math.max(H, 0.4 * cap), cap), Math.max(H, 0.4 * cap), smooth(25, 90, d)); };
 const inward = q => q > 90 ? 90 + (q - 90) * 8 : q;                  // the edge maps' code -> km (see pipeline/margins.py)
@@ -414,8 +426,9 @@ const air = new THREE.Mesh(new THREE.SphereGeometry(1.028, 128, 64), new THREE.S
     float a = exp(-max(h, 0.0) / 26.0) * 0.75 * (0.45 + 0.55 * max(dot(normalize(p), uSun) + 0.35, 0.0)); gl_FragColor = vec4(mix(vec3(0.20, 0.45, 0.95), vec3(0.45, 0.66, 1.0), exp(-max(h, 0.0) / 9.0)) * a, 1.0);
     #include <colorspace_fragment>
   }` })); scene.add(air);
-const sky = new THREE.Group(); scene.add(sky);
+const sky = new THREE.Group(); scene.add(sky); let moving; const moves = new Promise(r => { moving = r; });      // resolved when the time slider works
 (async () => {
+  while (!document.body.classList.contains('on')) await new Promise(r => setTimeout(r, 50));
   const st = await fetch('data/sky_stars.json').then(r => r.json()), n = st.stars.length, p = new Float32Array(n * 3), c = new Float32Array(n * 4), v = new THREE.Vector3();
   st.stars.forEach(([ra, de, m, bv], i) => { dirOf(ra, de, v).multiplyScalar(40); p.set([v.x, v.y, v.z], i * 3); const w = clamp((bv + 0.3) / 1.9, 0, 1); c.set([mix(.72, 1, Math.min(1, w * 2)), mix(.82, .72, w), mix(1, .45, w), m], i * 4); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aS', new THREE.BufferAttribute(c, 4));
@@ -423,7 +436,7 @@ const sky = new THREE.Group(); scene.add(sky);
     vertexShader: 'attribute vec4 aS; uniform float uPr; varying vec3 vC; void main(){ float f = pow(10.0, -0.4 * (aS.w - 2.0)); vC = aS.rgb * clamp(sqrt(f), 0.10, 1.0); gl_PointSize = uPr * clamp(1.1 + 1.3 * sqrt(f), 1.2, 4.0); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec3 vC; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC * smoothstep(1.0, 0.2, r), 1.0); }' }));
   pts.frustumCulled = false; pts.onBeforeRender = () => { pts.material.uniforms.uPr.value = pr; }; sky.add(pts);
-  const mw = await new THREE.TextureLoader().loadAsync('data/sky_mw.webp'); mw.colorSpace = THREE.SRGBColorSpace; mw.wrapS = THREE.RepeatWrapping;
+  await moves; const mw = await new THREE.TextureLoader().loadAsync('data/sky_mw.webp'); mw.colorSpace = THREE.SRGBColorSpace; mw.wrapS = THREE.RepeatWrapping;
   const m = new THREE.Mesh(new THREE.SphereGeometry(45, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: mw } }, vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform sampler2D t; varying vec3 vD; void main(){ vec3 d = normalize(vD); float ra = atan(-d.z, d.x), de = asin(d.y); gl_FragColor = vec4(textureLod(t, vec2(fract(0.5 - ra / 6.2831853), 0.5 + de / 3.1415927), 0.0).rgb * 0.11 + vec3(0.0012, 0.0016, 0.003), 1.0);
     #include <colorspace_fragment>
@@ -498,7 +511,9 @@ const dateText = k => { const y = Math.round(k * 1000 / 10) * 10; return y < 5 ?
 const calendar = k => { const y = 1950 - k * 1000; return k < 0.005 ? '' : y > 0 ? `about ${Math.round(y / 10) * 10} CE` : `about ${fmt(Math.round(-y / 50) * 50)} BCE`; };
 const stageAt = k => STAGES.find(s => k > s.to || s.to === 0) || STAGES[STAGES.length - 1];
 let stageNow = null; const seaY = k => 14 + 78 * clamp(-seriesAt(k, 'sea') / 116, 0, 1);      // the sea's surface in the time slider, % from the top
+let ready = false, full = false, wanted = null;                                      // before the other steps are here, a chosen time is remembered
 function setTime(k) {
+  if (!ready && k < KMAX) { wanted = k; k = KMAX; }
   ka = clamp(k, 0, KMAX); U.uL.value = (KMAX - ka) / 0.5; U.uKa.value = ka; U.uAL.value = clamp(TA.ages[0] - ka, 0, TA.ages.length - 1); U.uAw.value = alpsWeight(ka); U.uNl.value = edgeLayer(META.margins.na, ka); U.uEl.value = edgeLayer(META.margins.eu, ka); dirty = true;
   $('time').textContent = dateText(ka); $('clock').textContent = calendar(ka);
   const st = stageAt(ka); if (st !== stageNow) { stageNow = st; $('stageName').textContent = st.name; $('stageText').textContent = st.text; document.querySelectorAll('.stage').forEach(b => b.classList.toggle('on', b.dataset.k === st.name)); }
@@ -579,6 +594,7 @@ function landText(lon, lat, s) {                                      // vegetat
 const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const m0 = x => fmt(Math.abs(x) < 0.5 ? 0 : x).replace('-', '−');
 function drawProbe() {
+  if (!full) { $('probeBody').innerHTML = '<p class="note">The other moments are still arriving.</p>'; return; }
   const { lon, lat } = probe, g = groundAt(lon, lat); if (!g) return; const inAlps = lon > TA.west && lon < TA.east && lat > TA.south && lat < TA.north;
   if (!probe.g || probe.g.km !== g.km || probe.g.edge !== g.edge || probe.g.mapped !== g.mapped) { probe.g = g; probe.bio = null; probe.hist = []; for (let k = KMAX; k > -0.01; k -= 0.1) probe.hist.push(stateAt(g, lon, lat, Math.max(k, 0))); }
   const s = stateAt(probe.g, lon, lat, ka), H = probe.hist, W = 268, runs = [];
@@ -617,13 +633,14 @@ const nearSites = (lon, lat, k, n = 3) => { const p = dirOf(lon, lat, new THREE.
 
 /* ---- names on the map ---- */
 const labels = PLACES.map(p => { const el = document.createElement('div'); el.className = 'label ' + (p.kind || ''); el.textContent = p.kind === 'ice' ? p.name.replace(' ice', '\nice') : p.name; $('labels').append(el); return { ...p, el, v: dirOf(p.lon, p.lat), w: 0, on: false }; });
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(); let wasFar = null;
 function updateLabels() {
-  const W = canvas.clientWidth, H = canvas.clientHeight, km = cam.dist * RE, placed = []; const on = document.body.classList.contains('show-labels');
+  const W = canvas.clientWidth, H = canvas.clientHeight, km = cam.dist * RE, placed = [], on = document.body.classList.contains('show-labels'), far = km > 11000;
+  if (far !== wasFar) { wasFar = far; document.body.classList.toggle('far', far); for (const L of labels) L.w = 0; }      // small globe: small light names, readable over sea too
   for (const L of labels) {
     let show = on && ka <= (L.from ?? 99) && ka >= (L.to ?? -1) && km < (L.max || 1e9) && km > (L.min || 0), x = 0, y = 0;
     if (show) { show = L.v.dot(camera.position) > (L.kind === 'ice' ? 1.04 + 0.16 * (camera.position.length() - 1) : 1.04); _v.copy(L.v).project(camera); x = (_v.x + 1) / 2 * W; y = (1 - _v.y) / 2 * H; show &&= x > 20 && x < W - 20 && y > 20 && y < H - barH; }
-    if (show) { L.w ||= L.el.offsetWidth; const b = [x - L.w / 2 - 6, y - 12, x + L.w / 2 + 6, y + 12]; show = !placed.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]); if (show) { placed.push(b); L.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`; } }
+    if (show) { if (!L.w) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; } const b = [x - L.w / 2 - 5, y - L.h / 2 - 1, x + L.w / 2 + 5, y + L.h / 2 + 1]; show = !placed.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]); if (show) { placed.push(b); L.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`; } }
     if (show !== L.on) { L.on = show; L.el.style.opacity = show ? 1 : 0; }
   }
 }
@@ -692,8 +709,15 @@ function frame(now, force) {
 }
 const loop = t => { frame(t); requestAnimationFrame(loop); };
 cam.dist = homeKm() / RE; setTime(KMAX); placeCamera();
-for (const k of ['0/0_0', '0/1_0']) { const [x] = k.slice(2).split('_').map(Number), n = node(0, x, 0); await Promise.all(['h', 'c', 'i', 'm'].map(async t => { if (HAS[t].has(k)) { n.tex[t] = await TEXTURE[t](urlOf(t, k)); n.state[t] = 'ready'; } $('loadBar').style.width = (parseFloat($('loadBar').style.width || 10) + 14) + '%'; })); }
-frame(performance.now(), true); $('loading').classList.add('done'); requestAnimationFrame(loop);
+await Promise.all(['0/0_0', '0/1_0'].flatMap(k => { const n = node(0, +k[2], 0); return ['h', 'c', 'i', 'm'].filter(t => HAS[t].has(k)).map(async t => { n.tex[t] = await TEXTURE[t](urlOf(t, k)); n.state[t] = 'ready'; }); }));
+frame(performance.now(), true); document.body.classList.add('on', 'fresh'); setTimeout(() => document.body.classList.remove('fresh'), 1200); performance.mark('globe'); requestAnimationFrame(loop);
+await (async function whole() {                                       // the other 42 steps, behind the turning globe
+  const arg = { cols: LAND.cols, rows: LAND.rows, layers: TIMES.length }, put = (T, k) => pool('sheet', `data/${k}.webp?v=${TL.stamp || 0}`, arg).then(d => { T.t.image.data = T.o = d.o; T.t.needsUpdate = true; });
+  await Promise.all([pool('raw', `data/${TC.file}?v=${TL.stamp || 0}`).then(im => readCoarse(im, TC.cols, TIMES.length)).then(d => { coarse.F = d.F; coarse.tex.image.data = d.H; coarse.tex.needsUpdate = true; }),
+    put(landT, 'land'), loadAlps(false).then(t => { U.tA.value = t; }), loadEdge('na', false).then(t => { U.tNa.value = t; }), loadEdge('eu', false).then(t => { U.tEu.value = t; })]);
+  ready = true; document.body.classList.add('ready'); performance.mark('moves'); setTime(wanted ?? ka); moving();
+  await Promise.all([put(climT, 'climate'), put(bioT, 'biome')]); full = true; performance.mark('whole'); if (probe) { probe.g = null; drawProbe(); } dirty = true;
+})();
 if (DEBUG) window.__dbg = { cam, U, nodes, setTime, setProbe, flyTo, frame, groundAt, stateAt, coarseAt, climateAt, biomeAt, show, dots, siteUnder, get sites() { return sites; }, loadSites, groundUnder, stopSpin, camera, renderer, placeCamera, get shown() { return shown; }, get inFlight() { return inFlight; }, get queue() { return queue.length; }, get failed() { return failed; }, get ka() { return ka; }, get playing() { return playing; }, get pr() { return pr; },
   async view(k, lon, lat, km, tilt = 0, head = 0) { stopSpin(); fly = null; setPlaying(false); setTime(k); Object.assign(cam, { lon, lat, dist: km / RE, tilt, head }); placeCamera(); return this.settle(); },
   async settle(ms = 15000) { const t0 = performance.now(); let calm = 0; while (performance.now() - t0 < ms && calm < 3) { dirty = true; frame(last + 16, true); calm = inFlight || queue.length ? 0 : calm + 1; await new Promise(r => setTimeout(r, 25)); } return { ms: Math.round(performance.now() - t0), tiles: shown.length, failed }; } };

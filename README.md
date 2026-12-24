@@ -22,6 +22,9 @@ vegetation, changed where models or pollen say so. `python pipeline/vegetation.p
 them, against "nothing ever changed" and the models alone; the numbers go into `data/meta.json` and the About panel. Traps in the inputs: the pollen
 table (Biomization, table 4) has its latitude and longitude headings swapped, and the "gridded" runs of Li et al. exist only at grid cells with pollen.
 
+The page opens without a loading screen: `pipeline/first.py` (run last) cuts the opening moment out of the finished sheets, the globe is drawn from that, and
+the other 42 steps follow behind it. A time chosen before they arrive is remembered.
+
 ## Data and licences
 | Input | Use | Terms |
 |---|---|---|

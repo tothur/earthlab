@@ -10,4 +10,5 @@ $PY pipeline/tiles.py ice & a=$!; $PY pipeline/tiles.py colour & b=$!; wait $a; 
 $PY pipeline/margins.py; $PY pipeline/alps.py; $PY pipeline/glaciers.py
 for k in sites natural sahara; do $PY -W ignore pipeline/evidence.py $k & done; wait
 $PY -W ignore pipeline/vegetation.py
+$PY pipeline/first.py
 $PY pipeline/check.py
