@@ -1,6 +1,6 @@
 # EarthLab
 
-The Earth's ice sheets and coastlines from 21,000 years ago to today, on a globe that zooms to 1 km.
+The Earth's ice and coastlines from 21,000 years ago to today, on a globe that zooms to 1 km.
 Stage 1 of a planned atlas (then: climate and vegetation, people, the future, the Carpathian Basin).
 
 Test version: https://tothur.github.io/earthlab/ (not listed in search engines while the terms of ICE-7G are unclear, see below)
@@ -9,7 +9,7 @@ Run locally: `python3 -m http.server 8770 --directory earthlab`, then http://loc
 
 - `index.html`, `viewer.js`, `story.js`: the viewer (three.js 0.160 from a CDN). `story.js` holds stages, names, views and stories.
 - `data/`: what the viewer loads. `raw/`: inputs and working grids, not for publishing.
-- `pipeline/fetch.sh` downloads the inputs (3.4 GB), `pipeline/build.sh` builds `data/`; every script explains its method at the top.
+- `pipeline/fetch.sh` downloads the inputs (4 GB), `pipeline/build.sh` builds `data/`; every script explains its method at the top.
 - `tests/test_flood.py` checks the flood fill; `pipeline/check.py` compares land bridges and areas with published values.
 
 ## How it works
@@ -21,10 +21,13 @@ land, sea, lake or ice, so time moves without loading anything. `stateAt` in `vi
 | Input | Use | Terms |
 |---|---|---|
 | ICE-7G_NA (VM7), W. R. Peltier, Univ. of Toronto | ice, sea level | free to download, papers to cite; **no licence stated: ask before publishing** |
+| Seguinot et al. 2018, [Zenodo 7802275](https://doi.org/10.5281/zenodo.7802275) | Alpine icefield | CC BY 4.0 |
+| GLACIMONTIS, Lima et al. 2026, [Zenodo 15600659](https://doi.org/10.5281/zenodo.15600659) | mapped mountain glaciers | CC BY 4.0; cite the original studies when using single ranges |
 | ETOPO 2022, NOAA NCEI | elevation | US government data |
 | Blue Marble Next Generation, NASA | land colour | NASA imagery, credit requested |
 | Yale Bright Star Catalogue; NASA SVS Deep Star Maps 2020 | sky | as in the Chicxulub viewer |
 
 ## Known limits
-See "About" in the viewer: no Alpine or other mountain ice of the past, no sea ice, no ice-dammed lakes, no erosion or sediment,
-today's land colours at all times.
+See "About" in the viewer. The Alpine icefield is a simulation (Seguinot et al. 2018, CC BY 4.0) whose edge differs from the mapped one;
+the other mountain glaciers are mapped maximum extents (GLACIMONTIS, CC BY 4.0) of different ages, without a retreat. No sea ice,
+no ice-dammed lakes, no erosion or sediment, today's land colours at all times.

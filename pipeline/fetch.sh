@@ -1,7 +1,8 @@
 #!/bin/bash
-# Download the raw inputs (~3.4 GB) into earthlab/raw. Resumes partial files; safe to run again.
+# Download the raw inputs (~4 GB) into earthlab/raw. Resumes partial files; safe to run again.
 cd "$(dirname "$0")/../raw" || exit 1
-mkdir -p ice7g etopo bluemarble
+mkdir -p ice7g etopo bluemarble alps glacimontis
+Z=https://zenodo.org/api/records
 N=https://www.ngdc.noaa.gov/thredds/fileServer/global/ETOPO2022/30s
 P=https://www.atmosp.physics.utoronto.ca/~peltier
 get() {  # url, file, expected bytes
@@ -13,4 +14,6 @@ python3 ../pipeline/ranges.py $N/30s_bed_elev_netcdf/ETOPO_2022_v1_30s_N90W180_b
 python3 ../pipeline/ranges.py $N/30s_surface_elev_netcdf/ETOPO_2022_v1_30s_N90W180_surface.nc etopo/surface.nc 1642335281 & b=$!
 get https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/july/world.200407.3x21600x10800.jpg bluemarble/july.jpg 21125326 & c=$!
 ( bad=0; while read -r f; do o=ice7g/$(basename "$f"); gzip -t "$o" 2>/dev/null || { curl -fsSL --retry 5 -o "$o" "$P/$f" && gzip -t "$o" || { echo "BAD $o"; bad=1; }; }; done < ../pipeline/ice7g_files.txt; echo "ice7g: $(ls ice7g | wc -l) files"; exit $bad ) & d=$!
-r=0; for p in $a $b $c $d; do wait $p || r=1; done; exit $r
+get $Z/7802275/files/alpcyc.1km.epic.pp.ex.1ka.nc/content alps/alpcyc.1km.epic.pp.ex.1ka.nc 433451764 & e=$!
+( get $Z/15600659/files/GLACIMONTIS_SHP.zip/content glacimontis/GLACIMONTIS_SHP.zip 130153904 && unzip -qo glacimontis/GLACIMONTIS_SHP.zip -d glacimontis/shp ) & g=$!
+r=0; for p in $a $b $c $d $e $g; do wait $p || r=1; done; exit $r

@@ -1,6 +1,6 @@
 // Stages of the time column, map names, views and stories.  Times in thousands of years ago.
 export const STAGES = [
-  { name: 'The ice at its height', short: 'Glacial maximum', from: 21, to: 18, c: '#8fb3c9', text: 'Ice up to about four kilometres thick lies over Canada, and another sheet reaches from Scandinavia over the Barents Sea. So much water is locked up in them that the sea stands more than 100 metres lower. Britain is a corner of Europe, Siberia and Alaska are one land, and you could walk from Thailand to Java.' },
+  { name: 'The ice at its height', short: 'Glacial maximum', from: 21, to: 18, c: '#8fb3c9', text: 'Ice up to about four kilometres thick lies over Canada, and another sheet reaches from Scandinavia over the Barents Sea. So much water is locked up in them that the sea stands more than 100 metres lower. The Alps are buried up to their highest ridges. Britain is a corner of Europe, Siberia and Alaska are one land, and you could walk from Thailand to Java.' },
   { name: 'The ice begins to yield', short: 'First retreat', from: 18, to: 14.7, c: '#7fa5b8', text: 'The margins draw back, slowly at first. The sea rises by only a few metres in a thousand years, but the shelves are so flat that shorelines already move a long way inland.' },
   { name: 'Sudden warmth, rising sea', short: 'Meltwater pulse', from: 14.7, to: 12.9, c: '#c79a62', text: 'Northern lands warm abruptly. In the meltwater pulse that follows, this model raises the sea by about 20 metres between 14,500 and 14,000 years ago. The Sunda shelf breaks up into islands, and the ice over the Barents Sea is gone.' },
   { name: 'The cold returns', short: 'Younger Dryas', from: 12.9, to: 11.7, c: '#94a9b6', text: 'For some 1,200 years much of the north falls back into cold. The ice sheets pause, and the sea rises more slowly.' },
@@ -13,6 +13,7 @@ export const PLACES = [
   { name: 'Laurentide ice sheet', lon: -88, lat: 56, from: 21, to: 8.4, kind: 'ice', min: 1500 },
   { name: 'Cordilleran ice sheet', lon: -125, lat: 55, from: 21, to: 13, kind: 'ice', min: 1500, max: 14000 },
   { name: 'Fennoscandian ice sheet', lon: 20, lat: 64, from: 21, to: 11, kind: 'ice', min: 1200 },
+  { name: 'Alpine icefield', lon: 10.2, lat: 46.6, from: 21, to: 15.6, kind: 'ice', min: 500, max: 5000 },
   { name: 'Barents Sea ice', lon: 42, lat: 75, from: 21, to: 15.2, kind: 'ice', min: 1200, max: 14000 },
   { name: 'Greenland', lon: -41, lat: 73, kind: 'ice', min: 1500 },
   { name: 'Patagonian ice', lon: -73.3, lat: -48, from: 21, to: 16, kind: 'ice', max: 12000 },
@@ -31,7 +32,12 @@ export const PLACES = [
   { name: 'Britain', lon: -1.7, lat: 52.8, max: 7000 },
   { name: 'Ireland', lon: -7.9, lat: 53.2, max: 5000 },
   { name: 'Carpathian Basin', lon: 20, lat: 47, max: 6000 },
-  { name: 'Alps', lon: 10, lat: 46.6, max: 4000 },
+  { name: 'Alps', lon: 10, lat: 46.6, from: 15.5, to: 0, max: 4000 },
+  { name: 'Tatras', lon: 20.1, lat: 48.85, max: 1600 },
+  { name: 'Pyrenees', lon: 0.6, lat: 42.7, max: 3000 },
+  { name: 'Caucasus', lon: 43.5, lat: 42.8, max: 4000 },
+  { name: 'Tibet', lon: 88, lat: 32.5, max: 9000 },
+  { name: 'Verkhoyansk Mountains', lon: 128.5, lat: 67, max: 7000 },
   { name: 'Japan', lon: 138, lat: 36.4, max: 8000 },
   { name: 'New Guinea', lon: 142, lat: -5.8, max: 9000 },
   { name: 'Borneo', lon: 114, lat: 0.8, max: 9000 },
@@ -44,11 +50,14 @@ export const STORIES = [
   { name: 'The Bering land bridge drowns', lon: -170, lat: 64.5, km: 4300, from: 16, to: 9, speed: 0.45 },
   { name: 'Sundaland breaks into islands', lon: 110, lat: 3, km: 6200, from: 20, to: 7, speed: 0.8 },
   { name: 'The Scandinavian ice sheet melts', lon: 22, lat: 63, km: 5200, from: 21, to: 8.5, speed: 0.8 },
+  { name: 'The Alpine icefield collapses', lon: 10.4, lat: 46.5, km: 1250, from: 21, to: 11, speed: 0.6 },
   { name: 'The North American ice sheet melts', lon: -92, lat: 56, km: 8600, from: 21, to: 6, speed: 0.9 },
 ];
 
 export const VIEWS = [
+  { name: 'Alps', lon: 10.4, lat: 46.5, km: 1150 },
   { name: 'Carpathian Basin', lon: 19.8, lat: 47.1, km: 1500 },
+  { name: 'High Asia', lon: 86, lat: 35, km: 5200 },
   { name: 'North Sea and the Channel', lon: 2.2, lat: 53.6, km: 1900 },
   { name: 'Mediterranean and Black Sea', lon: 22, lat: 39, km: 5200 },
   { name: 'Persian Gulf', lon: 51.5, lat: 27.3, km: 2300 },

@@ -7,4 +7,5 @@ $PY pipeline/prep.py bed & a=$!; $PY pipeline/prep.py surface & b=$!; wait $a; w
 $PY pipeline/prep.py flood
 $PY pipeline/tiles.py heights
 $PY pipeline/tiles.py ice & a=$!; $PY pipeline/tiles.py colour & b=$!; wait $a; wait $b
+$PY pipeline/alps.py; $PY pipeline/glaciers.py
 $PY pipeline/check.py
